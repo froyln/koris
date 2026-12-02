@@ -1,0 +1,15 @@
+koris.packs.title=Shader Packs
+koris.packs.active=Active: %s
+koris.packs.scope=Dimensions: Vanilla Overworld / Nether / End (-1/0/1)
+koris.packs.off=Off
+koris.packs.apply=Apply
+koris.packs.openFolder=Open Folder
+koris.packs.options=Shader Options...
+koris.packs.navigation=%s of %s | Up/Down to select, Enter to apply
+koris.packs.error=Shader pack error: %s
+koris.options.title=%s — Options
+koris.options.profile=Profile: %s
+koris.options.reset=Reset
+koris.options.back=Back
+koris.options.resetPending=Reset staged (click Apply to save)
+koris.options.applied=Options applied and saved

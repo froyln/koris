@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.7.5",
+  "package": "dev.froyln.koris.mixin",
+  "refmap": "mixins.koris.refmap.json",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "EntityRendererMixin",
+    "GuiIngameMixin",
+    "ItemRendererMixin",
+    "LayerArmorBaseMixin",
+    "RenderChunkMixin",
+    "RenderGlobalMixin",
+    "RenderLivingBaseMixin",
+    "RenderManagerMixin",
+    "TextureMapMixin",
+    "TileEntityBeaconRendererMixin",
+    "TileEntityRendererDispatcherMixin"
+  ]
+}

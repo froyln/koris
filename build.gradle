@@ -1,0 +1,114 @@
+buildscript {
+    repositories {
+        maven { name = 'forge'; url = 'https://maven.minecraftforge.net' }
+        maven { name = 'sponge'; url = 'https://repo.spongepowered.org/repository/maven-public' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:2.3-SNAPSHOT'
+        classpath 'org.spongepowered:mixingradle:0.6-SNAPSHOT'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle.liteloader'
+apply plugin: 'org.spongepowered.mixin'
+
+repositories {
+    maven { name = 'sponge'; url = 'https://repo.spongepowered.org/repository/maven-public' }
+}
+
+minecraft {
+    version = project.minecraft_version
+    mappings = project.mappings_version
+    runDir = 'run'
+    makeObfSourceJar = false
+    replaceIn 'LiteModKoris.java'
+    replace '@MOD_VERSION@', project.mod_version
+}
+
+compileJava {
+    sourceCompatibility = 1.8
+    targetCompatibility = 1.8
+    options.encoding = 'UTF-8'
+}
+
+sourceSets {
+    main {
+        ext.refMap = 'mixins.' + project.mod_id + '.refmap.json'
+    }
+}
+
+group = 'dev.froyln'
+archivesBaseName = project.mod_file_name
+version = project.mod_version
+
+litemod {
+    json {
+        name = project.mod_id
+        displayName = project.mod_name
+        mcversion = project.minecraft_version
+        version = project.mod_version
+        if (project.hasProperty('build_revision')) {
+            revision = project.build_revision
+        }
+        author = project.author
+        mixinConfigs = ['mixins.' + project.mod_id + '.json']
+    }
+}
+
+jar {
+    classifier = ''
+    baseName = archivesBaseName
+    from litemod.outputs
+}
+
+mixin {
+    defaultObfuscationEnv notch
+}
+
+task checkFinalPack(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'dev.froyln.koris.shaderpack.FinalPackCheck'
+    jvmArgs '-ea'
+    args file("${buildDir}/pack-check").absolutePath
+}
+
+check.dependsOn checkFinalPack
+
+task reproducibleLitemod(type: Zip, dependsOn: build) {
+    from({ zipTree(jar.archivePath) }) {
+        exclude 'META-INF/fml_cache_annotation.json'
+        exclude "mixins.${project.mod_id}.refmap.json"
+    }
+    from("${buildDir}/reproducible-metadata") {
+        include "mixins.${project.mod_id}.refmap.json"
+    }
+    archiveName = jar.archiveName
+    destinationDir = file("${buildDir}/reproducible")
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    doFirst {
+        if (!project.hasProperty('build_revision')) {
+            throw new GradleException('Specify -Pbuild_revision=<frozen numeric revision>')
+        }
+        def canonical
+        canonical = { value ->
+            if (value instanceof Map) {
+                new TreeMap(value.collectEntries { key, item -> [(key): canonical(item)] })
+            } else if (value instanceof List) {
+                value.collect { canonical(it) }
+            } else {
+                value
+            }
+        }
+        def metadata = file("${buildDir}/reproducible-metadata")
+        metadata.mkdirs()
+        def refmap = "mixins.${project.mod_id}.refmap.json"
+        new java.util.zip.ZipFile(jar.archivePath).withCloseable { archive ->
+            def entry = archive.getEntry(refmap)
+            if (entry == null) throw new GradleException('Missing generated Mixin refmap')
+            def parsed = new groovy.json.JsonSlurper().parse(archive.getInputStream(entry), 'UTF-8')
+            new File(metadata, refmap).setText(groovy.json.JsonOutput.toJson(canonical(parsed)) + '\n', 'UTF-8')
+        }
+    }
+}
