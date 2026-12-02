@@ -460,7 +460,7 @@ final class PackPrograms {
                 }
             }
             if (needsNoise && noiseHandle == 0) {
-                noiseHandle = createSolidTexture(128, 128, 128, 255, ownedTextures);
+                noiseHandle = createNoiseTexture(shadowSettings.noiseTextureResolution, ownedTextures);
             }
             if (needsNormals) {
                 normalsHandle = createSolidTexture(128, 128, 255, 255, ownedTextures);
@@ -654,6 +654,27 @@ final class PackPrograms {
                 GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
         return new TextureRef(null, handle, GL11.GL_TEXTURE_2D);
+    }
+
+    private static int createNoiseTexture(int resolution, List<Integer> ownedTextures) {
+        int size = Math.max(16, Math.min(2048, resolution));
+        ByteBuffer buf = BufferUtils.createByteBuffer(size * size * 4);
+        java.util.Random rng = new java.util.Random(23719L);
+        byte[] bytes = new byte[size * size * 4];
+        rng.nextBytes(bytes);
+        buf.put(bytes).flip();
+        int handle = GL11.glGenTextures();
+        ownedTextures.add(handle);
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, handle);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, size, size, 0,
+                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
+        return handle;
     }
 
     private static int createSolidTexture(int r, int g, int b, int a, List<Integer> ownedTextures) {

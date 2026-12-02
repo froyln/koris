@@ -47,8 +47,10 @@ public final class ShadowDepthPass {
     private static int opaqueFramebuffer;
     private static int opaqueDepth;
     private static final int[] colorTextures = new int[MAX_SHADOW_COLORS];
+    private static final int[] colorFormats = new int[MAX_SHADOW_COLORS];
     private static int shadowCompFramebuffer;
     private static final int[] colorBack = new int[MAX_SHADOW_COLORS];
+    private static final int[] colorBackFormats = new int[MAX_SHADOW_COLORS];
     private static final IntBuffer SHADOW_COMP_BUFFERS = BufferUtils.createIntBuffer(MAX_SHADOW_COLORS);
     private static int compareSampler;
     private static int rawSampler;
@@ -226,7 +228,7 @@ public final class ShadowDepthPass {
         try {
             boolean snapshotOpaque = shadow != 0 && programs.opaqueShadow;
             int colorCount = shadow == 0 ? 0 : programs.shadowColorCount;
-            bindTarget(settings.resolution, settings.hardwareFiltering, snapshotOpaque, colorCount);
+            bindTarget(settings.resolution, settings.hardwareFiltering, snapshotOpaque, colorCount, settings);
             GL11.glViewport(0, 0, settings.resolution, settings.resolution);
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_ALPHA_TEST);
@@ -465,7 +467,7 @@ public final class ShadowDepthPass {
                 + (WorldUniforms.shaderSunAngle(sunAngle) <= 0.5f ? 0 : 180.0f);
     }
 
-    private static void bindTarget(int size, boolean linear, boolean snapshotOpaque, int colorCount) {
+    private static void bindTarget(int size, boolean linear, boolean snapshotOpaque, int colorCount, ShadowSettings settings) {
         if (framebuffer == 0 || targetSize != size || targetLinear != linear) {
             shutdown();
             framebuffer = GL30.glGenFramebuffers();
@@ -486,8 +488,11 @@ public final class ShadowDepthPass {
         SHADOW_DRAW_BUFFERS.clear();
         for (int i = 0; i < MAX_SHADOW_COLORS; i++) {
             if (i < clampedCount) {
-                if (colorTextures[i] == 0) {
-                    colorTextures[i] = allocateColor(size);
+                int fmt = resolveShadowColorFormat(settings, i);
+                if (colorTextures[i] == 0 || colorFormats[i] != fmt) {
+                    if (colorTextures[i] != 0) GL11.glDeleteTextures(colorTextures[i]);
+                    colorTextures[i] = allocateColor(size, fmt);
+                    colorFormats[i] = fmt;
                 }
                 GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0 + i,
                         GL11.GL_TEXTURE_2D, colorTextures[i], 0);
@@ -497,6 +502,7 @@ public final class ShadowDepthPass {
                         GL11.GL_TEXTURE_2D, 0, 0);
                 GL11.glDeleteTextures(colorTextures[i]);
                 colorTextures[i] = 0;
+                colorFormats[i] = 0;
             }
         }
         if (clampedCount > 0) {
@@ -510,15 +516,27 @@ public final class ShadowDepthPass {
         }
     }
 
-    private static int allocateColor(int size) {
+    private static int resolveShadowColorFormat(ShadowSettings settings, int index) {
+        if (settings != null && settings.shadowColorFormat != null && index >= 0 && index < settings.shadowColorFormat.length) {
+            int parsed = ColorTargets.parseFormat(settings.shadowColorFormat[index]);
+            if (parsed != 0) {
+                return parsed;
+            }
+        }
+        return GL11.GL_RGBA8;
+    }
+
+    private static int allocateColor(int size, int internalFormat) {
         int texture = GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        boolean integer = ColorTargets.integerKind(internalFormat) != 0;
+        int filter = integer ? GL11.GL_NEAREST : GL11.GL_LINEAR;
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, size, size, 0,
-                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, internalFormat, size, size, 0,
+                ColorTargets.pixelFormat(internalFormat), ColorTargets.pixelType(internalFormat), (ByteBuffer) null);
         return texture;
     }
 
@@ -571,8 +589,11 @@ public final class ShadowDepthPass {
             shadowCompFramebuffer = GL30.glGenFramebuffers();
         }
         for (int i = 0; i < MAX_SHADOW_COLORS; i++) {
-            if (colorTextures[i] != 0 && colorBack[i] == 0) {
-                colorBack[i] = allocateColor(size);
+            int fmt = resolveShadowColorFormat(programs.shadowSettings, i);
+            if (colorTextures[i] != 0 && (colorBack[i] == 0 || colorBackFormats[i] != fmt)) {
+                if (colorBack[i] != 0) GL11.glDeleteTextures(colorBack[i]);
+                colorBack[i] = allocateColor(size, fmt);
+                colorBackFormats[i] = fmt;
             }
         }
         GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -591,11 +612,16 @@ public final class ShadowDepthPass {
                 if (target < 0 || target >= MAX_SHADOW_COLORS) {
                     continue;
                 }
-                if (colorTextures[target] == 0) {
-                    colorTextures[target] = allocateColor(size);
+                int fmt = resolveShadowColorFormat(programs.shadowSettings, target);
+                if (colorTextures[target] == 0 || colorFormats[target] != fmt) {
+                    if (colorTextures[target] != 0) GL11.glDeleteTextures(colorTextures[target]);
+                    colorTextures[target] = allocateColor(size, fmt);
+                    colorFormats[target] = fmt;
                 }
-                if (colorBack[target] == 0) {
-                    colorBack[target] = allocateColor(size);
+                if (colorBack[target] == 0 || colorBackFormats[target] != fmt) {
+                    if (colorBack[target] != 0) GL11.glDeleteTextures(colorBack[target]);
+                    colorBack[target] = allocateColor(size, fmt);
+                    colorBackFormats[target] = fmt;
                 }
                 wroteMask |= 1 << target;
                 GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0 + i,
@@ -672,10 +698,12 @@ public final class ShadowDepthPass {
                 GL11.glDeleteTextures(colorBack[i]);
                 colorBack[i] = 0;
             }
+            colorBackFormats[i] = 0;
             if (colorTextures[i] != 0) {
                 GL11.glDeleteTextures(colorTextures[i]);
                 colorTextures[i] = 0;
             }
+            colorFormats[i] = 0;
         }
         if (opaqueFramebuffer != 0) {
             deleteOpaqueTarget();

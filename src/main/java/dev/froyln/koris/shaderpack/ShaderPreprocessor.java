@@ -408,7 +408,7 @@ public final class ShaderPreprocessor {
         };
         String rewritten = src;
         for (String[] pair : attrMap) {
-            Pattern decl = Pattern.compile("(?m)^\\s*(?:in|attribute)\\s+(?:vec[234]|ivec2)\\s+" + pair[0] + "\\s*;");
+            Pattern decl = Pattern.compile("(?m)^\\s*(?:layout\\s*\\([^)]*\\)\\s*)?(?:in|attribute)\\s+(?:vec[234]|ivec2)\\s+" + pair[0] + "\\s*;");
             if (decl.matcher(rewritten).find()) {
                 rewritten = decl.matcher(rewritten).replaceAll("");
                 defines.append("#define ").append(pair[0]).append(' ').append(pair[1]).append('\n');
