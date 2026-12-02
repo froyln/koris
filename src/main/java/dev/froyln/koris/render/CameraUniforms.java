@@ -122,7 +122,8 @@ final class CameraUniforms {
         if (environment != null) {
             environment.capture(client, camera, partialTicks, x, y, z, frameTime,
                     matrices[2], matrices[0], shadowSettings.sunPathRotation,
-                    shadowSettings.wetnessHalflife, shadowSettings.drynessHalflife, itemAliases);
+                    shadowSettings.wetnessHalflife, shadowSettings.drynessHalflife,
+                    shadowSettings.eyeBrightnessHalflife, itemAliases);
         }
         if (cpuEvaluator != null && environment != null) {
             populateCpuInputs(cpuTypedInputs, matrices, environment,

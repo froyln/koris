@@ -42,7 +42,17 @@ final class WorldUniforms {
         eyePosition(GL20.GL_FLOAT_VEC3), relativeEyePosition(GL20.GL_FLOAT_VEC3),
         playerLookVector(GL20.GL_FLOAT_VEC3),
         lightningBoltPosition(GL20.GL_FLOAT_VEC4),
-        heavyFog(GL20.GL_BOOL), isElytraFlying(GL20.GL_BOOL);
+        heavyFog(GL20.GL_BOOL), isElytraFlying(GL20.GL_BOOL),
+        velocity(GL20.GL_FLOAT_VEC3), endFlashPosition(GL20.GL_FLOAT_VEC3),
+        endFlashIntensity(GL11.GL_FLOAT),
+        currentPlayerHealth(GL11.GL_FLOAT), maxPlayerHealth(GL11.GL_FLOAT),
+        currentPlayerArmor(GL11.GL_FLOAT), maxPlayerArmor(GL11.GL_FLOAT),
+        currentPlayerAir(GL11.GL_FLOAT), maxPlayerAir(GL11.GL_FLOAT),
+        currentPlayerHunger(GL11.GL_FLOAT), maxPlayerHunger(GL11.GL_FLOAT),
+        is_invisible(GL20.GL_BOOL), firstPersonCamera(GL20.GL_BOOL),
+        isSneaking(GL20.GL_BOOL), isSprinting(GL20.GL_BOOL),
+        isHurt(GL20.GL_BOOL), isOnGround(GL20.GL_BOOL),
+        isBurning(GL20.GL_BOOL), isInWater(GL20.GL_BOOL), isInLava(GL20.GL_BOOL);
 
         final int type;
 
@@ -96,6 +106,23 @@ final class WorldUniforms {
     private float lightningZ;
     private float lightningW;
     private boolean elytraFlying;
+    private boolean invisible;
+    private boolean firstPerson = true;
+    private boolean sneaking;
+    private boolean sprinting;
+    private boolean hurt;
+    private boolean onGround;
+    private boolean burning;
+    private boolean inWater;
+    private boolean inLava;
+    private float playerHealth = 1.0f;
+    private float playerMaxHealth = 20.0f;
+    private float playerArmor;
+    private float playerAir = 1.0f;
+    private float playerHunger = 1.0f;
+    private float velX;
+    private float velY;
+    private float velZ;
     private int biomePrecipitation;
     private int biomeCategory = 5;
     private float biomeTemperature = 0.5f;
@@ -139,7 +166,7 @@ final class WorldUniforms {
 
     void capture(Minecraft client, Entity camera, float partialTicks, double camX, double camY, double camZ,
                  float frameTime, FloatBuffer projection, FloatBuffer modelView, float sunPathRotation,
-                 float wetnessHalflife, float drynessHalflife, ItemAliases itemAliases) {
+                 float wetnessHalflife, float drynessHalflife, float eyeBrightnessHalflife, ItemAliases itemAliases) {
         width = client.getFramebuffer().framebufferWidth;
         height = client.getFramebuffer().framebufferHeight;
         aspectRatio = height > 0 ? width / height : 1.0f;
@@ -186,7 +213,8 @@ final class WorldUniforms {
             eyeSkyLightSmooth = eyeSkyLight;
             eyeLightInit = true;
         } else {
-            float f = 1.0f - (float) Math.pow(0.5, Math.max(0.0f, Math.min(1.0f, frameTime)) / 10.0);
+            float ebHalf = eyeBrightnessHalflife > 0.0001f ? eyeBrightnessHalflife : 10.0f;
+            float f = 1.0f - (float) Math.pow(0.5, Math.max(0.0f, Math.min(1.0f, frameTime)) / ebHalf);
             eyeBlockLightSmooth += (eyeBlockLight - eyeBlockLightSmooth) * f;
             eyeSkyLightSmooth += (eyeSkyLight - eyeSkyLightSmooth) * f;
         }
@@ -204,8 +232,27 @@ final class WorldUniforms {
             biomePrecipitation = 0;
         }
 
+        firstPerson = client.gameSettings.thirdPersonView == 0;
+        invisible = camera.isInvisible();
+        sneaking = camera.isSneaking();
+        sprinting = camera.isSprinting();
+        onGround = camera.onGround;
+        burning = camera.isBurning();
+        inWater = camera.isInWater();
+        inLava = camera.isInLava();
+        velX = (float) camera.motionX;
+        velY = (float) camera.motionY;
+        velZ = (float) camera.motionZ;
         if (camera instanceof EntityLivingBase) {
             EntityLivingBase living = (EntityLivingBase) camera;
+            hurt = living.hurtTime > 0;
+            playerMaxHealth = Math.max(1.0f, living.getMaxHealth());
+            playerHealth = Math.max(0.0f, Math.min(1.0f, living.getHealth() / playerMaxHealth));
+            playerArmor = Math.max(0.0f, Math.min(1.0f, living.getTotalArmorValue() / 20.0f));
+            playerAir = Math.max(0.0f, Math.min(1.0f, living.getAir() / 300.0f));
+            playerHunger = living instanceof net.minecraft.entity.player.EntityPlayer
+                    ? Math.max(0.0f, Math.min(1.0f, ((net.minecraft.entity.player.EntityPlayer) living).getFoodStats().getFoodLevel() / 20.0f))
+                    : 1.0f;
             PotionEffect nv = living.getActivePotionEffect(MobEffects.NIGHT_VISION);
             if (nv != null) {
                 int dur = nv.getDuration();
@@ -259,7 +306,11 @@ final class WorldUniforms {
         }
 
         fog.clear();
-        GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, fog);
+        GL11.glGetFloat(GL11.GL_FOG_COLOR, fog);
+        if (fog.get(0) == 0.0f && fog.get(1) == 0.0f && fog.get(2) == 0.0f) {
+            fog.clear();
+            GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, fog);
+        }
         fogStart = GL11.glGetFloat(GL11.GL_FOG_START);
         fogEnd = GL11.glGetFloat(GL11.GL_FOG_END);
         fogDensity = GL11.glGetFloat(GL11.GL_FOG_DENSITY);
@@ -404,12 +455,32 @@ final class WorldUniforms {
         set3f(l, Input.eyePosition, eyePosX, eyePosY, eyePosZ);
         set3f(l, Input.relativeEyePosition, 0.0f, 0.0f, 0.0f);
         set3f(l, Input.playerLookVector, playerLook.x, playerLook.y, playerLook.z);
+        set3f(l, Input.velocity, velX, velY, velZ);
+        set3f(l, Input.endFlashPosition, 0.0f, 0.0f, 0.0f);
+        set1f(l, Input.endFlashIntensity, 0.0f);
+        set1f(l, Input.currentPlayerHealth, playerHealth);
+        set1f(l, Input.maxPlayerHealth, playerMaxHealth);
+        set1f(l, Input.currentPlayerArmor, playerArmor);
+        set1f(l, Input.maxPlayerArmor, 20.0f);
+        set1f(l, Input.currentPlayerAir, playerAir);
+        set1f(l, Input.maxPlayerAir, 300.0f);
+        set1f(l, Input.currentPlayerHunger, playerHunger);
+        set1f(l, Input.maxPlayerHunger, 20.0f);
         int lb = l[Input.lightningBoltPosition.ordinal()];
         if (lb >= 0) {
             GL20.glUniform4f(lb, lightningX, lightningY, lightningZ, lightningW);
         }
         set1i(l, Input.heavyFog, 0);
         set1i(l, Input.isElytraFlying, elytraFlying ? 1 : 0);
+        set1i(l, Input.is_invisible, invisible ? 1 : 0);
+        set1i(l, Input.firstPersonCamera, firstPerson ? 1 : 0);
+        set1i(l, Input.isSneaking, sneaking ? 1 : 0);
+        set1i(l, Input.isSprinting, sprinting ? 1 : 0);
+        set1i(l, Input.isHurt, hurt ? 1 : 0);
+        set1i(l, Input.isOnGround, onGround ? 1 : 0);
+        set1i(l, Input.isBurning, burning ? 1 : 0);
+        set1i(l, Input.isInWater, inWater ? 1 : 0);
+        set1i(l, Input.isInLava, inLava ? 1 : 0);
     }
 
     private static void set1f(int[] l, Input i, float v) {

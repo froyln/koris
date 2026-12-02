@@ -383,10 +383,10 @@ public final class ShaderPreprocessor {
     public static SourceMap.MappedSource rewriteIrisCoreVertex(SourceMap.MappedSource input) {
         String src = input.source;
         if (!src.contains("vaPosition") && !src.contains("vaColor") && !src.contains("vaUV0")
-                && !src.contains("vaUV2") && !src.contains("vaNormal")
+                && !src.contains("vaUV1") && !src.contains("vaUV2") && !src.contains("vaNormal")
                 && !src.contains("modelViewMatrix") && !src.contains("projectionMatrix")
                 && !src.contains("normalMatrix") && !src.contains("textureMatrix")
-                && !src.contains("chunkOffset")) {
+                && !src.contains("chunkOffset") && !src.contains("iris_Fog") && !src.contains("iris_ColorModulator")) {
             return input;
         }
         StringBuilder defines = new StringBuilder();
@@ -394,6 +394,7 @@ public final class ShaderPreprocessor {
                 { "vaPosition", "(gl_Vertex.xyz)" },
                 { "vaColor", "(gl_Color)" },
                 { "vaUV0", "(gl_MultiTexCoord0.xy)" },
+                { "vaUV1", "(ivec2(0, 10))" },
                 { "vaUV2", "(ivec2(gl_MultiTexCoord1.xy))" },
                 { "vaNormal", "(gl_Normal)" }
         };
@@ -404,7 +405,11 @@ public final class ShaderPreprocessor {
                 { "projectionMatrixInverse", "(gl_ProjectionMatrixInverse)" },
                 { "normalMatrix", "(gl_NormalMatrix)" },
                 { "textureMatrix", "(gl_TextureMatrix[0])" },
-                { "chunkOffset", "(vec3(0.0))" }
+                { "chunkOffset", "(vec3(0.0))" },
+                { "iris_FogStart", "(gl_Fog.start)" },
+                { "iris_FogEnd", "(gl_Fog.end)" },
+                { "iris_FogColor", "(gl_Fog.color)" },
+                { "iris_ColorModulator", "(vec4(1.0))" }
         };
         String rewritten = src;
         for (String[] pair : attrMap) {
@@ -415,7 +420,7 @@ public final class ShaderPreprocessor {
             }
         }
         for (String[] pair : unifMap) {
-            Pattern decl = Pattern.compile("(?m)^\\s*uniform\\s+(?:mat[34]|vec3)\\s+" + pair[0] + "\\s*;");
+            Pattern decl = Pattern.compile("(?m)^\\s*uniform\\s+(?:mat[34]|vec[34]|float)\\s+" + pair[0] + "\\s*;");
             if (decl.matcher(rewritten).find()) {
                 rewritten = decl.matcher(rewritten).replaceAll("");
                 defines.append("#define ").append(pair[0]).append(' ').append(pair[1]).append('\n');

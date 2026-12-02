@@ -56,7 +56,7 @@ import java.util.regex.Pattern;
 final class PackPrograms {
 
     private static final Pattern COLOR_SETTING = Pattern.compile(
-            "(colortex[0-9]{1,2}|gcolor|gdepth|gnormal|composite|gaux[1-4])(Clear|Format|MipmapEnabled)\\s*=\\s*([A-Za-z0-9_]+)\\s*;");
+            "(colortex[0-9]{1,2}|gcolor|gdepth|gnormal|composite|gaux[1-4])(Clear|Format|MipmapEnabled|Nearest)\\s*=\\s*([A-Za-z0-9_]+)\\s*;");
 
     private static ImageResources compilingImages;
 
@@ -453,6 +453,20 @@ final class PackPrograms {
                     if (off != null && off.length >= 2) {
                         sp.viewportOffsetX = off[0];
                         sp.viewportOffsetY = off[1];
+                    }
+                    sp.blendMode = pack.programBlendModes.get(sp.name);
+                    Map<Integer, dev.froyln.koris.shaderpack.BlendMode> bufBlends = pack.bufferBlendModes.get(sp.name);
+                    if (bufBlends != null && !bufBlends.isEmpty()) {
+                        Map<Integer, dev.froyln.koris.shaderpack.BlendMode> bySlot = new HashMap<>();
+                        for (int slot = 0; slot < sp.outputs.length; slot++) {
+                            dev.froyln.koris.shaderpack.BlendMode bm = bufBlends.get(sp.outputs[slot]);
+                            if (bm != null) {
+                                bySlot.put(slot, bm);
+                            }
+                        }
+                        if (!bySlot.isEmpty()) {
+                            sp.slotBlendModes = bySlot;
+                        }
                     }
                     needsNoise |= sp.samplers.needsNoise;
                     needsNormals |= sp.samplers.needsNormals;
@@ -1014,17 +1028,23 @@ final class PackPrograms {
                     list.bindings.add(new SamplerBinding(name.equals("depthtex2") ? SamplerKind.DEPTH2 : SamplerKind.DEPTH1, unit, 0, null));
                     list.needsDepth1 = true;
                 } else if (name.equals("shadowtex0")) {
-                    requireShadowSampling(shadowSampling, 0, type == GL20.GL_SAMPLER_2D_SHADOW);
+                    boolean cmp = type == GL20.GL_SAMPLER_2D_SHADOW;
+                    if (!ShadowDepthPass.supportsHardwareSamplers()) {
+                        requireShadowSampling(shadowSampling, 0, cmp);
+                    }
                     int unit = requireTextureUnit(nextUnit++, maxUnits);
                     GL20.glUniform1i(loc, unit);
-                    list.bindings.add(new SamplerBinding(SamplerKind.SHADOW_DEPTH0, unit, 0, null));
+                    list.bindings.add(new SamplerBinding(SamplerKind.SHADOW_DEPTH0, unit, cmp ? 1 : 0, null));
                     list.needsShadowTex0 = true;
                     list.shadowTex0Raw = (type == GL20.GL_SAMPLER_2D);
                 } else if (name.equals("shadowtex1")) {
-                    requireShadowSampling(shadowSampling, 1, type == GL20.GL_SAMPLER_2D_SHADOW);
+                    boolean cmp = type == GL20.GL_SAMPLER_2D_SHADOW;
+                    if (!ShadowDepthPass.supportsHardwareSamplers()) {
+                        requireShadowSampling(shadowSampling, 1, cmp);
+                    }
                     int unit = requireTextureUnit(nextUnit++, maxUnits);
                     GL20.glUniform1i(loc, unit);
-                    list.bindings.add(new SamplerBinding(SamplerKind.SHADOW_DEPTH1, unit, 0, null));
+                    list.bindings.add(new SamplerBinding(SamplerKind.SHADOW_DEPTH1, unit, cmp ? 1 : 0, null));
                     list.needsShadowTex1 = true;
                     list.shadowTex1Raw = (type == GL20.GL_SAMPLER_2D);
                 } else if (name.equals("shadowcolor0")) {
@@ -1128,6 +1148,7 @@ final class PackPrograms {
         formats[0] = GL11.GL_RGBA8;
         boolean[] retained = new boolean[ColorTargets.COUNT];
         boolean[] mipmapped = new boolean[ColorTargets.COUNT];
+        boolean[] nearest = new boolean[ColorTargets.COUNT];
 
         markScreenTargets(finalScreen, formats);
         setup.forEach(pass -> markScreenTargets(pass, formats));
@@ -1140,7 +1161,7 @@ final class PackPrograms {
         }
 
         for (String frag : set.allActiveFragmentSources()) {
-            readColorSettings(ShaderPreprocessor.preprocessGlsl(frag, systemDefines), formats, retained, mipmapped);
+            readColorSettings(ShaderPreprocessor.preprocessGlsl(frag, systemDefines), formats, retained, mipmapped, nearest);
         }
 
         float[][] clearColors = defaultClearColors();
@@ -1152,7 +1173,7 @@ final class PackPrograms {
         for (int target = 0; target < formats.length; target++) if (plan.sizes[target] != null && formats[target] == 0)
             formats[target] = GL11.GL_RGBA8;
         if (ColorTargets.integerKind(formats[0]) != 0) throw new IllegalStateException("Integer target 0 cannot share Minecraft color ownership");
-        ColorTargets colors = new ColorTargets(formats, retained, mipmapped, clearColors, plan);
+        ColorTargets colors = new ColorTargets(formats, retained, mipmapped, nearest, clearColors, plan);
         for (String frag : set.allActiveFragmentSources()) if (Pattern.compile("(?:colortex0|gcolor)ClearColor\\s*=").matcher(ShaderPreprocessor.preprocessGlsl(frag, systemDefines)).find()) colors.worldClearOverride = true;
         Map<String, String> fragments = new LinkedHashMap<>();
         for (ProgramSet.ProgramSource source : set.directPrograms().values()) fragments.put(source.name, source.fragment);
@@ -1202,6 +1223,10 @@ final class PackPrograms {
     }
 
     static void readColorSettings(String shader, int[] formats, boolean[] retained, boolean[] mipmapped) {
+        readColorSettings(shader, formats, retained, mipmapped, new boolean[formats.length]);
+    }
+
+    static void readColorSettings(String shader, int[] formats, boolean[] retained, boolean[] mipmapped, boolean[] nearest) {
         Matcher matcher = COLOR_SETTING.matcher(shader);
         while (matcher.find()) {
             int target = colortexIndex(matcher.group(1));
@@ -1211,11 +1236,16 @@ final class PackPrograms {
             }
             String setting = matcher.group(2);
             String value = matcher.group(3);
-            if ((setting.equals("Clear") || setting.equals("MipmapEnabled")) && !(value.equals("true") || value.equals("false"))) throw new IllegalStateException("Invalid target boolean: " + value);
+            if ((setting.equals("Clear") || setting.equals("MipmapEnabled") || setting.equals("Nearest"))
+                    && !(value.equals("true") || value.equals("false"))) {
+                throw new IllegalStateException("Invalid target boolean: " + value);
+            }
             if (setting.equals("Clear")) {
                 retained[target] = value.equals("false");
             } else if (setting.equals("MipmapEnabled")) {
                 mipmapped[target] |= value.equals("true");
+            } else if (setting.equals("Nearest")) {
+                nearest[target] = value.equals("true");
             } else {
                 int parsed = ColorTargets.parseFormat(value);
                 if (parsed == 0) throw new IllegalStateException("Unsupported target format: " + value);
@@ -1326,7 +1356,9 @@ final class PackPrograms {
             }
             int type = GL20.glGetActiveUniformType(handle, index);
             if (GL20.glGetActiveUniformSize(handle, index) != 1) {
-                throw new IllegalStateException("Unsupported uniform array in " + passName + ": " + name);
+                org.apache.logging.log4j.LogManager.getLogger("Koris")
+                        .debug("Unbound uniform array in {}: {}", passName, name);
+                continue;
             }
             boolean supported = UniformRegistry.supports(name, type, geometry, shadows);
             supported |= shadowCaster && name.equals("blockEntityId") && type == GL11.GL_INT;
@@ -1569,6 +1601,8 @@ final class PackPrograms {
         final float scale;
         float viewportOffsetX;
         float viewportOffsetY;
+        dev.froyln.koris.shaderpack.BlendMode blendMode;
+        Map<Integer, dev.froyln.koris.shaderpack.BlendMode> slotBlendModes = Collections.emptyMap();
         final SamplerList samplers;
         final CameraUniforms.Bindings camera;
         final int size;

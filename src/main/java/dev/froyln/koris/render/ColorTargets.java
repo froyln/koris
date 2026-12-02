@@ -27,12 +27,16 @@ final class ColorTargets {
         final boolean[] mipAllocated = new boolean[2];
         int width, height;
         Descriptor(int format, boolean retained, boolean mipmapped, float[] color) {
+            this(format, retained, mipmapped, false, color);
+        }
+        Descriptor(int format, boolean retained, boolean mipmapped, boolean nearest, float[] color) {
             requestedFormat = effectiveFormat = format;
             clearEnabled = !retained;
             this.mipmapped = mipmapped;
             clearColor = color.clone();
-            magFilter = integerKind(format) == 0 ? GL11.GL_LINEAR : GL11.GL_NEAREST;
-            minFilter = mipmapped ? (integerKind(format) == 0 ? GL11.GL_LINEAR_MIPMAP_LINEAR : GL11.GL_NEAREST_MIPMAP_NEAREST) : magFilter;
+            boolean useNearest = nearest || integerKind(format) != 0;
+            magFilter = useNearest ? GL11.GL_NEAREST : GL11.GL_LINEAR;
+            minFilter = mipmapped ? (useNearest ? GL11.GL_NEAREST_MIPMAP_NEAREST : GL11.GL_LINEAR_MIPMAP_LINEAR) : magFilter;
         }
     }
     final Descriptor[] descriptors = new Descriptor[COUNT];
@@ -51,9 +55,12 @@ final class ColorTargets {
         this(formats, retained, mipmapped, new float[COUNT][4], new TargetPlan(java.util.Collections.emptyMap()));
     }
     ColorTargets(int[] formats, boolean[] retained, boolean[] mipmapped, float[][] colors, TargetPlan plan) {
+        this(formats, retained, mipmapped, new boolean[formats.length], colors, plan);
+    }
+    ColorTargets(int[] formats, boolean[] retained, boolean[] mipmapped, boolean[] nearest, float[][] colors, TargetPlan plan) {
         this.plan = plan;
         for (int i = 0; i < formats.length; i++) if (formats[i] != 0)
-            descriptors[i] = new Descriptor(formats[i], retained[i], mipmapped[i], colors[i]);
+            descriptors[i] = new Descriptor(formats[i], retained[i], mipmapped[i], nearest != null && i < nearest.length && nearest[i], colors[i]);
     }
     int worldFormat() { return descriptors[0].effectiveFormat; }
     boolean isWorldMipmapped() { return isMipmapped(0); }
@@ -218,9 +225,8 @@ final class ColorTargets {
         d.mipAllocated[side] = false;
         if (d.textures[side] == 0) d.textures[side] = GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, d.textures[side]);
-        boolean integer = integerKind(d.requestedFormat) != 0;
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, d.minFilter);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, integer ? GL11.GL_NEAREST : GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, d.magFilter);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, d.requestedFormat, d.width, d.height, 0,

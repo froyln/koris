@@ -1845,16 +1845,20 @@ public final class WorldPostProcess {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, programs.colors == null ? texture : programs.colors.read(0, (pass.mipmapMask & 1) != 0));
         GL20.glUseProgram(pass.handle);
 
+        boolean useHwSamplers = ShadowDepthPass.supportsHardwareSamplers();
+        boolean hasScreenBlend = pass.blendMode != null || !pass.slotBlendModes.isEmpty();
         boolean rawShadow0 = pass.samplers.shadowTex0Raw;
         boolean previousCompare0 = true;
         boolean previousCompare1 = true;
         boolean rawShadow1 = pass.samplers.shadowTex1Raw;
         try {
-            if (pass.samplers.needsShadowTex0) {
-                previousCompare0 = ShadowDepthPass.setDepthCompareMode(0, !rawShadow0);
-            }
-            if (pass.samplers.needsShadowTex1) {
-                previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
+            if (!useHwSamplers) {
+                if (pass.samplers.needsShadowTex0) {
+                    previousCompare0 = ShadowDepthPass.setDepthCompareMode(0, !rawShadow0);
+                }
+                if (pass.samplers.needsShadowTex1) {
+                    previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
+                }
             }
             if (programs.images != null && !programs.images.isEmpty()) {
                 programs.images.ensureAllocated(width, height);
@@ -1868,8 +1872,40 @@ public final class WorldPostProcess {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
                 GL11.glBindTexture(b.glTarget(),
                         b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.read(b.index, (pass.mipmapMask & (1 << b.index)) != 0) : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
+                if (useHwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
+                    ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
+                }
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            if (hasScreenBlend) {
+                GL11.glPushAttrib(GL11.GL_COLOR_BUFFER_BIT);
+                if (pass.blendMode != null) {
+                    if (pass.blendMode.off) {
+                        GL11.glDisable(GL11.GL_BLEND);
+                    } else {
+                        GL11.glEnable(GL11.GL_BLEND);
+                        GL14.glBlendFuncSeparate(pass.blendMode.srcRgb, pass.blendMode.dstRgb,
+                                pass.blendMode.srcAlpha, pass.blendMode.dstAlpha);
+                    }
+                }
+                if (!pass.slotBlendModes.isEmpty()) {
+                    boolean gl40 = GLContext.getCapabilities().OpenGL40;
+                    boolean arb = GLContext.getCapabilities().GL_ARB_draw_buffers_blend;
+                    for (Map.Entry<Integer, dev.froyln.koris.shaderpack.BlendMode> entry : pass.slotBlendModes.entrySet()) {
+                        int slot = entry.getKey();
+                        dev.froyln.koris.shaderpack.BlendMode bm = entry.getValue();
+                        if (bm.off) {
+                            GL30.glDisablei(GL11.GL_BLEND, slot);
+                        } else if (gl40) {
+                            GL30.glEnablei(GL11.GL_BLEND, slot);
+                            org.lwjgl.opengl.GL40.glBlendFuncSeparatei(slot, bm.srcRgb, bm.dstRgb, bm.srcAlpha, bm.dstAlpha);
+                        } else if (arb) {
+                            GL30.glEnablei(GL11.GL_BLEND, slot);
+                            org.lwjgl.opengl.ARBDrawBuffersBlend.glBlendFuncSeparateiARB(slot, bm.srcRgb, bm.dstRgb, bm.srcAlpha, bm.dstAlpha);
+                        }
+                    }
+                }
+            }
             if (pass.size >= 0) GL20.glUniform2f(pass.size, width, height);
             if (pass.viewWidth >= 0) GL20.glUniform1f(pass.viewWidth, width);
             if (pass.viewHeight >= 0) GL20.glUniform1f(pass.viewHeight, height);
@@ -1888,11 +1924,22 @@ public final class WorldPostProcess {
             drawQuad();
             GL11.glViewport(0, 0, width, height);
         } finally {
-            if (pass.samplers.needsShadowTex0) {
-                ShadowDepthPass.setDepthCompareMode(0, previousCompare0);
+            if (hasScreenBlend) {
+                GL11.glPopAttrib();
             }
-            if (pass.samplers.needsShadowTex1) {
-                ShadowDepthPass.setDepthCompareMode(1, previousCompare1);
+            if (useHwSamplers) {
+                for (PackPrograms.SamplerBinding b : pass.samplers.bindings) {
+                    if (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1) {
+                        ShadowDepthPass.unbindHardwareSampler(b.unit);
+                    }
+                }
+            } else {
+                if (pass.samplers.needsShadowTex0) {
+                    ShadowDepthPass.setDepthCompareMode(0, previousCompare0);
+                }
+                if (pass.samplers.needsShadowTex1) {
+                    ShadowDepthPass.setDepthCompareMode(1, previousCompare1);
+                }
             }
             if (auxiliaryOutput) {
                 programs.colors.finish(pass.name, pass.outputs, false);
