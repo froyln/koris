@@ -235,6 +235,11 @@ public final class ImageResources {
         return index >= 0 && index < ordered.size() ? ordered.get(index).glTarget : GL11.GL_TEXTURE_2D;
     }
 
+    public int specTarget(int index) {
+        return index >= 0 && index < ordered.size() && ordered.get(index).spec.depth > 1
+                ? GL12.GL_TEXTURE_3D : GL11.GL_TEXTURE_2D;
+    }
+
     public int textureHandle(String name) {
         Entry e = byImageName.get(name);
         if (e == null) e = bySamplerName.get(name);
@@ -295,6 +300,35 @@ public final class ImageResources {
             Entry e = ordered.get(i);
             if (e.handle != 0) {
                 GL42.glBindImageTexture(i, e.handle, 0, e.curDepth > 1, 0, GL15.GL_READ_WRITE, e.spec.internalFormat);
+            }
+        }
+    }
+
+    public void clearFrame() {
+        if (ordered.isEmpty()) {
+            return;
+        }
+        boolean hasClearTex = org.lwjgl.opengl.GLContext.getCapabilities().GL_ARB_clear_texture
+                || org.lwjgl.opengl.GLContext.getCapabilities().OpenGL44;
+        for (Entry e : ordered) {
+            if (!e.spec.clear || e.handle == 0) {
+                continue;
+            }
+            if (hasClearTex) {
+                org.lwjgl.opengl.ARBClearTexture.glClearTexImage(e.handle, 0, e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+            } else {
+                int prevAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                GL11.glBindTexture(e.glTarget, e.handle);
+                if (e.glTarget == GL12.GL_TEXTURE_3D) {
+                    GL12.glTexImage3D(e.glTarget, 0, e.spec.internalFormat, e.curWidth, e.curHeight, e.curDepth, 0,
+                            e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+                } else {
+                    GL11.glTexImage2D(e.glTarget, 0, e.spec.internalFormat, e.curWidth, e.curHeight, 0,
+                            e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+                }
+                GL11.glBindTexture(e.glTarget, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevAlign);
             }
         }
     }

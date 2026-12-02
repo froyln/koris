@@ -58,6 +58,8 @@ final class PackPrograms {
     private static final Pattern COLOR_SETTING = Pattern.compile(
             "(colortex[0-9]{1,2}|gcolor|gdepth|gnormal|composite|gaux[1-4])(Clear|Format|MipmapEnabled)\\s*=\\s*([A-Za-z0-9_]+)\\s*;");
 
+    private static ImageResources compilingImages;
+
     final int finalPass;
     final String programSetName;
     final boolean finalPassthrough;
@@ -338,6 +340,7 @@ final class PackPrograms {
         List<ComputePass> compositeCompute = new ArrayList<>();
         ImageResources images = pack.imageSpecs.isEmpty() ? null : new ImageResources(pack.imageSpecs);
         StorageBuffers ssbos = pack.ssboSpecs.isEmpty() ? null : new StorageBuffers(pack.ssboSpecs);
+        compilingImages = images;
         try {
             if (pack.noiseTexture != null) {
                 noiseHandle = loadTextureRef(client, pack.noiseTexture, ownedTextures).glHandle;
@@ -527,6 +530,8 @@ final class PackPrograms {
                 GL11.glDeleteTextures(tex);
             }
             throw e;
+        } finally {
+            compilingImages = null;
         }
     }
 
@@ -841,6 +846,8 @@ final class PackPrograms {
                 return PbrAtlasManager.normalsTexture(defaultNormalsHandle);
             case SPECULAR:
                 return PbrAtlasManager.specularTexture(defaultSpecularHandle);
+            case CUSTOM_IMAGE:
+                return images == null ? 0 : images.textureHandle(b.index);
             default:
                 return 0;
         }
@@ -905,6 +912,18 @@ final class PackPrograms {
             for (int i = 0; i < count; i++) {
                 String name = GL20.glGetActiveUniform(handle, i, maxLen);
                 int type = GL20.glGetActiveUniformType(handle, i);
+                if (isImageUniformType(type)) {
+                    if (compilingImages != null) {
+                        int imgUnit = compilingImages.unitFor(name);
+                        if (imgUnit >= 0) {
+                            int imgLoc = GL20.glGetUniformLocation(handle, name);
+                            if (imgLoc >= 0) {
+                                GL20.glUniform1i(imgLoc, imgUnit);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if (type != GL20.GL_SAMPLER_2D && type != GL20.GL_SAMPLER_2D_SHADOW
                         && type != GL30.GL_INT_SAMPLER_2D && type != GL30.GL_UNSIGNED_INT_SAMPLER_2D
                         && type != GL20.GL_SAMPLER_1D && type != GL20.GL_SAMPLER_3D
@@ -918,6 +937,16 @@ final class PackPrograms {
                 }
                 name = UniformRegistry.samplerName(name, waterShadow);
                 while (nextUnit == atlasUnit || geometry && nextUnit == lightmapUnit) nextUnit++;
+                if (compilingImages != null) {
+                    int imgIdx = compilingImages.indexForSampler(declaredName);
+                    if (imgIdx >= 0) {
+                        int unit = requireTextureUnit(nextUnit++, maxUnits);
+                        GL20.glUniform1i(loc, unit);
+                        list.bindings.add(new SamplerBinding(SamplerKind.CUSTOM_IMAGE, unit, imgIdx,
+                                new TextureRef(null, 0, compilingImages.specTarget(imgIdx))));
+                        continue;
+                    }
+                }
                 if (name.equals("texture") || name.equals("tex")) {
                     GL20.glUniform1i(loc, atlasUnit);
                     continue;
@@ -1330,10 +1359,27 @@ final class PackPrograms {
         }
     }
 
+    private static boolean isImageUniformType(int type) {
+        switch (type) {
+            case org.lwjgl.opengl.GL42.GL_IMAGE_1D:
+            case org.lwjgl.opengl.GL42.GL_IMAGE_2D:
+            case org.lwjgl.opengl.GL42.GL_IMAGE_3D:
+            case org.lwjgl.opengl.GL42.GL_INT_IMAGE_1D:
+            case org.lwjgl.opengl.GL42.GL_INT_IMAGE_2D:
+            case org.lwjgl.opengl.GL42.GL_INT_IMAGE_3D:
+            case org.lwjgl.opengl.GL42.GL_UNSIGNED_INT_IMAGE_1D:
+            case org.lwjgl.opengl.GL42.GL_UNSIGNED_INT_IMAGE_2D:
+            case org.lwjgl.opengl.GL42.GL_UNSIGNED_INT_IMAGE_3D:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     enum SamplerKind {
         STAGE_TEXTURE, COLORTEX, DEPTH0, DEPTH1, DEPTH2,
         SHADOW_DEPTH0, SHADOW_DEPTH1, SHADOW_COLOR0, SHADOW_COLOR1, SHADOW_COLOR,
-        NOISE, NORMALS, SPECULAR
+        NOISE, NORMALS, SPECULAR, CUSTOM_IMAGE
     }
 
     static final class TextureRef {
@@ -1373,7 +1419,7 @@ final class PackPrograms {
             switch (binding.kind) {
                 case STAGE_TEXTURE: case COLORTEX: case DEPTH0: case DEPTH1:
                 case SHADOW_DEPTH0: case SHADOW_DEPTH1: case SHADOW_COLOR0: case SHADOW_COLOR1: case SHADOW_COLOR:
-                case NOISE: case NORMALS: case SPECULAR:
+                case NOISE: case NORMALS: case SPECULAR: case CUSTOM_IMAGE:
                     break;
                 default:
                     return true;

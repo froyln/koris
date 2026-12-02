@@ -727,6 +727,10 @@ public final class WorldPostProcess {
         }
         if (programs.camera != null) {
             programs.camera.capture(client, partialTicks, programs.shadowSettings, programs.itemAliases);
+            if (programs.images != null && !programs.images.isEmpty()) {
+                programs.images.ensureAllocated(client.displayWidth, client.displayHeight);
+                programs.images.clearFrame();
+            }
         }
         Framebuffer world = client.getFramebuffer();
         int curDim = currentDimensionId(client);
@@ -1896,17 +1900,18 @@ public final class WorldPostProcess {
         GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
+        GL11.glOrtho(0.0, 1.0, 0.0, 1.0, 0.0, 1.0);
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
         try {
             GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
             GL11.glTexCoord2f(0, 0);
-            GL11.glVertex2f(-1, -1);
+            GL11.glVertex2f(0, 0);
             GL11.glTexCoord2f(1, 0);
-            GL11.glVertex2f(1, -1);
+            GL11.glVertex2f(1, 0);
             GL11.glTexCoord2f(0, 1);
-            GL11.glVertex2f(-1, 1);
+            GL11.glVertex2f(0, 1);
             GL11.glTexCoord2f(1, 1);
             GL11.glVertex2f(1, 1);
             GL11.glEnd();

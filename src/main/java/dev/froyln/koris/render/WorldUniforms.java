@@ -28,7 +28,9 @@ final class WorldUniforms {
         sunAngle(GL11.GL_FLOAT), eyeAltitude(GL11.GL_FLOAT), screenBrightness(GL11.GL_FLOAT),
         nightVision(GL11.GL_FLOAT), blindness(GL11.GL_FLOAT), darknessFactor(GL11.GL_FLOAT),
         darknessLightFactor(GL11.GL_FLOAT), playerMood(GL11.GL_FLOAT), cloudHeight(GL11.GL_FLOAT),
-        fogMode(GL11.GL_INT), isEyeInWater(GL11.GL_INT), worldTime(GL11.GL_INT),
+        centerDepthSmooth(GL11.GL_FLOAT), fogStart(GL11.GL_FLOAT), fogEnd(GL11.GL_FLOAT),
+        fogDensity(GL11.GL_FLOAT),
+        fogMode(GL11.GL_INT), fogShape(GL11.GL_INT), isEyeInWater(GL11.GL_INT), worldTime(GL11.GL_INT),
         worldDay(GL11.GL_INT), moonPhase(GL11.GL_INT),
         heldItemId(GL11.GL_INT), heldItemId2(GL11.GL_INT),
         heldBlockLightValue(GL11.GL_INT), heldBlockLightValue2(GL11.GL_INT),
@@ -95,6 +97,12 @@ final class WorldUniforms {
     private float lightningW;
     private boolean elytraFlying;
     private int biomePrecipitation;
+    private int biomeCategory = 5;
+    private float biomeTemperature = 0.5f;
+    private float biomeRainfall = 0.5f;
+    private float fogStart;
+    private float fogEnd = 128.0f;
+    private float fogDensity = 1.0f;
     private int biomeId;
 
     static boolean supports(String name, int type) {
@@ -167,6 +175,9 @@ final class WorldUniforms {
 
         Biome biome = client.world.getBiome(eyeBlockPos);
         biomeId = Biome.getIdForBiome(biome);
+        biomeTemperature = biome.getDefaultTemperature();
+        biomeRainfall = biome.getRainfall();
+        biomeCategory = classifyBiomeCategory(biome);
         if (biome.getEnableSnow()) {
             biomePrecipitation = 2;
         } else if (biome.canRain()) {
@@ -231,6 +242,9 @@ final class WorldUniforms {
 
         fog.clear();
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, fog);
+        fogStart = GL11.glGetFloat(GL11.GL_FOG_START);
+        fogEnd = GL11.glGetFloat(GL11.GL_FOG_END);
+        fogDensity = GL11.glGetFloat(GL11.GL_FOG_DENSITY);
         sky = client.world.getSkyColor(camera, partialTicks);
         celestialDirection(sunPosition, celestialAngle, sunPathRotation);
         eyeDirection(sunPosition, modelView, sunPosition.x, sunPosition.y, sunPosition.z);
@@ -256,7 +270,35 @@ final class WorldUniforms {
     int eyeBlockLightSmooth() { return Math.round(eyeBlockLightSmooth); }
     int eyeSkyLightSmooth() { return Math.round(eyeSkyLightSmooth); }
     int biomePrecipitation() { return biomePrecipitation; }
+    int biomeCategory() { return biomeCategory; }
+    float biomeTemperature() { return biomeTemperature; }
+    float biomeRainfall() { return biomeRainfall; }
+    float lightningX() { return lightningX; }
+    float lightningY() { return lightningY; }
+    float lightningZ() { return lightningZ; }
+    float lightningW() { return lightningW; }
     int biomeId() { return biomeId; }
+
+    private static int classifyBiomeCategory(Biome biome) {
+        if (biome == null) return 5;
+        String name = biome.getBiomeName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("hell") || name.contains("nether")) return 16;
+        if (name.contains("sky") || name.contains("end")) return 8;
+        if (name.contains("ocean")) return 11;
+        if (name.contains("river")) return 13;
+        if (name.contains("beach") || name.contains("shore")) return 9;
+        if (name.contains("desert")) return 12;
+        if (name.contains("mesa") || name.contains("badlands")) return 4;
+        if (name.contains("savanna")) return 6;
+        if (name.contains("jungle")) return 3;
+        if (name.contains("swamp")) return 14;
+        if (name.contains("mushroom")) return 15;
+        if (name.contains("taiga")) return 1;
+        if (name.contains("ice") || name.contains("frozen") || name.contains("cold") || biome.getEnableSnow()) return 7;
+        if (name.contains("extreme") || name.contains("mountain") || name.contains("hills")) return 2;
+        if (name.contains("forest") || name.contains("birch") || name.contains("roofed")) return 10;
+        return 5;
+    }
     float blindness() { return blindness; }
     float nightVision() { return nightVision; }
     int worldTime() { return worldTime; }
@@ -317,7 +359,12 @@ final class WorldUniforms {
         set1f(l, Input.darknessLightFactor, 0.0f);
         set1f(l, Input.playerMood, 0.0f);
         set1f(l, Input.cloudHeight, cloudHeight);
+        set1f(l, Input.centerDepthSmooth, 0.5f);
+        set1f(l, Input.fogStart, fogStart);
+        set1f(l, Input.fogEnd, fogEnd);
+        set1f(l, Input.fogDensity, fogDensity);
         set1i(l, Input.fogMode, fogMode);
+        set1i(l, Input.fogShape, 0);
         set1i(l, Input.isEyeInWater, eyeMaterial);
         set1i(l, Input.worldTime, worldTime);
         set1i(l, Input.worldDay, worldDay);

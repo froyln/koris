@@ -23,7 +23,7 @@ public final class DimensionPrograms {
             "#version 120\n"
             + "varying vec2 korisPassthroughUv;\n"
             + "void main() {\n"
-            + "    gl_Position = gl_Vertex;\n"
+            + "    gl_Position = ftransform();\n"
             + "    korisPassthroughUv = gl_MultiTexCoord0.xy;\n"
             + "}\n";
 

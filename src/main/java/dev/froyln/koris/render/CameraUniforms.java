@@ -175,11 +175,12 @@ final class CameraUniforms {
                 env.upPosition().x, env.upPosition().y, env.upPosition().z));
         out.put("sunPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC3,
                 env.sunPosition().x, env.sunPosition().y, env.sunPosition().z));
-        out.put("lightningBoltPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC4, 0, 0, 0, 0));
-        out.put("biome_category", ShaderExpression.Value.ofInt(5));
-        out.put("biome_precipitation", ShaderExpression.Value.ofInt(1));
-        out.put("temperature", ShaderExpression.Value.ofFloat(0.5f));
-        out.put("rainfall", ShaderExpression.Value.ofFloat(0.5f));
+        out.put("lightningBoltPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC4,
+                env.lightningX(), env.lightningY(), env.lightningZ(), env.lightningW()));
+        out.put("biome_category", ShaderExpression.Value.ofInt(env.biomeCategory()));
+        out.put("biome_precipitation", ShaderExpression.Value.ofInt(env.biomePrecipitation()));
+        out.put("temperature", ShaderExpression.Value.ofFloat(env.biomeTemperature()));
+        out.put("rainfall", ShaderExpression.Value.ofFloat(env.biomeRainfall()));
         String[] cats = {
                 "CAT_NONE", "CAT_TAIGA", "CAT_EXTREME_HILLS", "CAT_JUNGLE", "CAT_MESA", "CAT_PLAINS",
                 "CAT_SAVANNA", "CAT_ICY", "CAT_THE_END", "CAT_BEACH", "CAT_FOREST", "CAT_OCEAN",
