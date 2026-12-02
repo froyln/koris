@@ -134,6 +134,12 @@ final class CameraUniforms {
         captured = true;
     }
 
+    void updateCenterDepth(float rawDepth, float halflife) {
+        if (environment != null) {
+            environment.updateCenterDepth(rawDepth, frameTime, halflife);
+        }
+    }
+
     static boolean validHistoryStep(double dx, double dy, double dz, long nanos) {
         return nanos >= 0 && nanos <= 1_000_000_000L && Double.isFinite(dx) && Double.isFinite(dy)
                 && Double.isFinite(dz) && dx * dx + dy * dy + dz * dz <= 4096;
@@ -204,6 +210,7 @@ final class CameraUniforms {
         out.put("far", ShaderExpression.Value.ofFloat(env.far()));
         out.put("frameCounter", ShaderExpression.Value.ofInt(frameCounter));
         out.put("sunAngle", ShaderExpression.Value.ofFloat(env.sunAngle()));
+        out.put("shadowAngle", ShaderExpression.Value.ofFloat(env.sunAngle() < 0.5f ? env.sunAngle() : env.sunAngle() - 0.5f));
         out.put("frameTime", ShaderExpression.Value.ofFloat(frameTime));
         out.put("frameTimeCounter", ShaderExpression.Value.ofFloat(frameTimeCounter));
         out.put("cameraPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC3, x, y, z));

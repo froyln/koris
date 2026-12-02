@@ -5,15 +5,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ShadowSettings {
-    public static final ShadowSettings DEFAULT = new ShadowSettings(512, 48, 0, false, 300.0f, 300.0f, 2.0f, -1.0f);
+    public static final ShadowSettings DEFAULT = new ShadowSettings(512, 48, 0, false, 300.0f, 300.0f, 2.0f, -1.0f,
+            1.0f, 10.0f, defaultShadowClear(), defaultShadowClearColors());
     private static final Pattern RESOLUTION = Pattern.compile("\\bconst\\s+int\\s+shadowMapResolution\\s*=\\s*([^;]+);");
     private static final Pattern DISTANCE = Pattern.compile("\\bconst\\s+float\\s+shadowDistance\\s*=\\s*([^;]+);");
     private static final Pattern SUN_PATH = Pattern.compile("\\bconst\\s+float\\s+sunPathRotation\\s*=\\s*([^;]+);");
     private static final Pattern HARDWARE_FILTER = Pattern.compile("\\bconst\\s+bool\\s+shadowHardwareFiltering[01]?\\s*=\\s*(true|false)\\s*;");
     private static final Pattern WETNESS_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+wetnessHalflife\\s*=\\s*([^;]+);");
     private static final Pattern DRYNESS_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+drynessHalflife\\s*=\\s*([^;]+);");
+    private static final Pattern CENTER_DEPTH_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+centerDepthHalflife\\s*=\\s*([^;]+);");
+    private static final Pattern EYE_BRIGHTNESS_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+eyeBrightnessHalflife\\s*=\\s*([^;]+);");
     private static final Pattern INTERVAL_SIZE = Pattern.compile("\\bconst\\s+float\\s+shadowIntervalSize\\s*=\\s*([^;]+);");
     private static final Pattern DISTANCE_RENDER_MUL = Pattern.compile("\\bconst\\s+float\\s+shadowDistanceRenderMul\\s*=\\s*([^;]+);");
+    private static final Pattern SHADOW_COLOR_CLEAR = Pattern.compile("\\bconst\\s+bool\\s+shadowcolor([0-7])Clear\\s*=\\s*(true|false)\\s*;");
+    private static final Pattern SHADOW_COLOR_CLEAR_COLOR = Pattern.compile("\\bconst\\s+vec4\\s+shadowcolor([0-7])ClearColor\\s*=\\s*vec4\\s*\\(([^)]*)\\)\\s*;");
 
     public final int resolution;
     public final float distance;
@@ -23,10 +28,16 @@ public final class ShadowSettings {
     public final float drynessHalflife;
     public final float intervalSize;
     public final float distanceRenderMul;
+    public final float centerDepthHalflife;
+    public final float eyeBrightnessHalflife;
+    public final boolean[] shadowColorClear;
+    public final float[][] shadowColorClearColor;
 
     private ShadowSettings(int resolution, float distance, float sunPathRotation,
                            boolean hardwareFiltering, float wetnessHalflife, float drynessHalflife,
-                           float intervalSize, float distanceRenderMul) {
+                           float intervalSize, float distanceRenderMul,
+                           float centerDepthHalflife, float eyeBrightnessHalflife,
+                           boolean[] shadowColorClear, float[][] shadowColorClearColor) {
         this.resolution = resolution;
         this.distance = distance;
         this.sunPathRotation = sunPathRotation;
@@ -35,6 +46,27 @@ public final class ShadowSettings {
         this.drynessHalflife = drynessHalflife;
         this.intervalSize = intervalSize;
         this.distanceRenderMul = distanceRenderMul;
+        this.centerDepthHalflife = centerDepthHalflife;
+        this.eyeBrightnessHalflife = eyeBrightnessHalflife;
+        this.shadowColorClear = shadowColorClear;
+        this.shadowColorClearColor = shadowColorClearColor;
+    }
+
+    private static boolean[] defaultShadowClear() {
+        boolean[] clear = new boolean[8];
+        java.util.Arrays.fill(clear, true);
+        return clear;
+    }
+
+    private static float[][] defaultShadowClearColors() {
+        float[][] colors = new float[8][4];
+        for (int i = 0; i < 8; i++) {
+            colors[i][0] = 1.0f;
+            colors[i][1] = 1.0f;
+            colors[i][2] = 1.0f;
+            colors[i][3] = 1.0f;
+        }
+        return colors;
     }
 
     public static ShadowSettings read(Iterable<String> sources) {
@@ -50,6 +82,10 @@ public final class ShadowSettings {
         float drynessHalflife = 300.0f;
         float intervalSize = 2.0f;
         float distanceRenderMul = -1.0f;
+        float centerDepthHalflife = 1.0f;
+        float eyeBrightnessHalflife = 10.0f;
+        boolean[] shadowColorClear = defaultShadowClear();
+        float[][] shadowColorClearColor = defaultShadowClearColors();
         for (String source : sources) {
             if (source == null) {
                 continue;
@@ -142,10 +178,51 @@ public final class ShadowSettings {
                 } catch (NumberFormatException ignored) {
                 }
             }
+            Matcher cdh = CENTER_DEPTH_HALFLIFE.matcher(code);
+            while (cdh.find()) {
+                try {
+                    float val = Float.parseFloat(cdh.group(1).trim());
+                    if (Float.isFinite(val) && val > 0) {
+                        centerDepthHalflife = val;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            Matcher ebh = EYE_BRIGHTNESS_HALFLIFE.matcher(code);
+            while (ebh.find()) {
+                try {
+                    float val = Float.parseFloat(ebh.group(1).trim());
+                    if (Float.isFinite(val) && val > 0) {
+                        eyeBrightnessHalflife = val;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            Matcher scc = SHADOW_COLOR_CLEAR.matcher(code);
+            while (scc.find()) {
+                int idx = scc.group(1).charAt(0) - '0';
+                shadowColorClear[idx] = scc.group(2).equals("true");
+            }
+            Matcher sccc = SHADOW_COLOR_CLEAR_COLOR.matcher(code);
+            while (sccc.find()) {
+                int idx = sccc.group(1).charAt(0) - '0';
+                String[] parts = sccc.group(2).trim().split("\\s*,\\s*");
+                if (parts.length == 4 || parts.length == 1) {
+                    try {
+                        float[] dst = shadowColorClearColor[idx];
+                        for (int c = 0; c < 4; c++) {
+                            float v = Float.parseFloat(parts[parts.length == 1 ? 0 : c].replace("f", "").replace("F", "").trim());
+                            if (Float.isFinite(v)) dst[c] = v;
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
         }
         return new ShadowSettings(resolution == 0 ? DEFAULT.resolution : resolution,
                 distance == 0 ? DEFAULT.distance : distance,
                 sunPath == null ? 0 : sunPath,
-                hardwareFiltering, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul);
+                hardwareFiltering, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
+                centerDepthHalflife, eyeBrightnessHalflife, shadowColorClear, shadowColorClearColor);
     }
 }

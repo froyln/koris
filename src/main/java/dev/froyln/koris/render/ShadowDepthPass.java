@@ -240,7 +240,11 @@ public final class ShadowDepthPass {
             if (colorCount > 0) {
                 GL11.glColorMask(true, true, true, true);
                 for (int i = 0; i < colorCount; i++) {
-                    GL30.glClearBuffer(GL11.GL_COLOR, i, CLEAR_COLOR);
+                    if (settings.shadowColorClear[i]) {
+                        CLEAR_COLOR.clear();
+                        CLEAR_COLOR.put(settings.shadowColorClearColor[i]).flip();
+                        GL30.glClearBuffer(GL11.GL_COLOR, i, CLEAR_COLOR);
+                    }
                 }
             }
 

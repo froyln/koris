@@ -25,7 +25,7 @@ final class WorldUniforms {
     enum Input {
         near(GL11.GL_FLOAT), far(GL11.GL_FLOAT), viewWidth(GL11.GL_FLOAT), viewHeight(GL11.GL_FLOAT),
         aspectRatio(GL11.GL_FLOAT), rainStrength(GL11.GL_FLOAT), wetness(GL11.GL_FLOAT),
-        sunAngle(GL11.GL_FLOAT), eyeAltitude(GL11.GL_FLOAT), screenBrightness(GL11.GL_FLOAT),
+        sunAngle(GL11.GL_FLOAT), shadowAngle(GL11.GL_FLOAT), eyeAltitude(GL11.GL_FLOAT), screenBrightness(GL11.GL_FLOAT),
         nightVision(GL11.GL_FLOAT), blindness(GL11.GL_FLOAT), darknessFactor(GL11.GL_FLOAT),
         darknessLightFactor(GL11.GL_FLOAT), playerMood(GL11.GL_FLOAT), cloudHeight(GL11.GL_FLOAT),
         centerDepthSmooth(GL11.GL_FLOAT), fogStart(GL11.GL_FLOAT), fogEnd(GL11.GL_FLOAT),
@@ -103,6 +103,8 @@ final class WorldUniforms {
     private float fogStart;
     private float fogEnd = 128.0f;
     private float fogDensity = 1.0f;
+    private float centerDepthSmooth = 0.5f;
+    private boolean centerDepthInit;
     private int biomeId;
 
     static boolean supports(String name, int type) {
@@ -117,6 +119,22 @@ final class WorldUniforms {
     void resetTemporal() {
         wetnessInit = false;
         eyeLightInit = false;
+        centerDepthInit = false;
+    }
+
+    void updateCenterDepth(float rawDepth, float frameTime, float halflife) {
+        if (!Float.isFinite(rawDepth)) {
+            return;
+        }
+        float clamped = Math.max(0.0f, Math.min(1.0f, rawDepth));
+        if (!centerDepthInit || halflife <= 0.0f) {
+            centerDepthSmooth = clamped;
+            centerDepthInit = true;
+        } else {
+            float dt = Math.max(0.0f, Math.min(1.0f, frameTime));
+            float factor = 1.0f - (float) Math.pow(0.5, dt / halflife);
+            centerDepthSmooth += (clamped - centerDepthSmooth) * factor;
+        }
     }
 
     void capture(Minecraft client, Entity camera, float partialTicks, double camX, double camY, double camZ,
@@ -351,6 +369,7 @@ final class WorldUniforms {
         set1f(l, Input.rainStrength, rain);
         set1f(l, Input.wetness, wetness);
         set1f(l, Input.sunAngle, sun);
+        set1f(l, Input.shadowAngle, sun < 0.5f ? sun : sun - 0.5f);
         set1f(l, Input.eyeAltitude, eyeAltitude);
         set1f(l, Input.screenBrightness, screenBrightness);
         set1f(l, Input.nightVision, nightVision);
@@ -359,7 +378,7 @@ final class WorldUniforms {
         set1f(l, Input.darknessLightFactor, 0.0f);
         set1f(l, Input.playerMood, 0.0f);
         set1f(l, Input.cloudHeight, cloudHeight);
-        set1f(l, Input.centerDepthSmooth, 0.5f);
+        set1f(l, Input.centerDepthSmooth, centerDepthSmooth);
         set1f(l, Input.fogStart, fogStart);
         set1f(l, Input.fogEnd, fogEnd);
         set1f(l, Input.fogDensity, fogDensity);

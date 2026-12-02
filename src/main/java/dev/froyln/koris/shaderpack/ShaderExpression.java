@@ -142,6 +142,7 @@ public final class ShaderExpression {
         addInput("far", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
         addInput("frameCounter", ExprType.INT, UpdateFrequency.PER_FRAME, true);
         addInput("sunAngle", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
+        addInput("shadowAngle", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
 
         // CPU-evaluated frame/tick inputs
         addInput("frameTime", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);

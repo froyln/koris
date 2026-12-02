@@ -1085,7 +1085,7 @@ public final class WorldPostProcess {
             copyDepth(previousDraw, handDepth);
             if (handDepthProgram == 0) {
                 handDepthProgram = ShaderProgram.link(
-                        "#version 120\nvarying vec2 uv; void main() { gl_Position = gl_Vertex; uv = gl_MultiTexCoord0.xy; }\n",
+                        "#version 120\nvarying vec2 uv; void main() { gl_Position = ftransform(); uv = gl_MultiTexCoord0.xy; }\n",
                         "#version 120\nuniform sampler2D handDepth; varying vec2 uv; void main() {\n"
                         + "float depth = texture2D(handDepth, uv).r; if (depth >= 1.0) discard;\n"
                         + "gl_FragDepth = depth; }\n");
@@ -1464,12 +1464,20 @@ public final class WorldPostProcess {
         try {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             copyDepth(previousDraw, sceneDepth);
+            if (programs != null && programs.camera != null && width > 0 && height > 0) {
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousDraw);
+                CENTER_DEPTH_BUF.clear();
+                GL11.glReadPixels(width / 2, height / 2, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, CENTER_DEPTH_BUF);
+                programs.camera.updateCenterDepth(CENTER_DEPTH_BUF.get(0), programs.shadowSettings.centerDepthHalflife);
+            }
         } finally {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
             GL11.glPopAttrib();
         }
     }
+
+    private static final java.nio.FloatBuffer CENTER_DEPTH_BUF = org.lwjgl.BufferUtils.createFloatBuffer(1);
 
     static int noHandDepthHandle() { return noHandDepth; }
 
@@ -1678,7 +1686,7 @@ public final class WorldPostProcess {
 
     private static int compileDiagnostic() {
         return ShaderProgram.link(
-                "#version 120\nvoid main() { gl_Position = gl_Vertex; }\n",
+                "#version 120\nvoid main() { gl_Position = ftransform(); }\n",
                 "#version 120\nuniform sampler2D worldColor;\nuniform vec2 size;\n"
                 + "void main() {\n"
                 + "    vec3 rgb = texture2D(worldColor, gl_FragCoord.xy / size).rgb;\n"
