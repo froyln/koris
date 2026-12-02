@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class ImageResources {
-    private static final long MAX_TOTAL_IMAGE_BYTES = 256L * 1024L * 1024L;
+    private static final long MAX_TOTAL_IMAGE_BYTES = 1024L * 1024L * 1024L;
 
     public static final class Spec {
         public final String imageName;
@@ -139,13 +139,32 @@ public final class ImageResources {
                 case "RG32F": return GL30.GL_RG32F;
                 case "RGBA32F": return GL30.GL_RGBA32F;
                 case "R11F_G11F_B10F": return GL30.GL_R11F_G11F_B10F;
+                case "R8I": return GL30.GL_R8I;
+                case "R16I": return GL30.GL_R16I;
+                case "R32I": return GL30.GL_R32I;
                 case "R8UI": return GL30.GL_R8UI;
                 case "R16UI": return GL30.GL_R16UI;
                 case "R32UI": return GL30.GL_R32UI;
-                case "R32I": return GL30.GL_R32I;
+                case "RG8I": return GL30.GL_RG8I;
+                case "RG8UI": return GL30.GL_RG8UI;
+                case "RG16I": return GL30.GL_RG16I;
+                case "RG16UI": return GL30.GL_RG16UI;
+                case "RG32I": return GL30.GL_RG32I;
+                case "RG32UI": return GL30.GL_RG32UI;
+                case "RGBA8I": return GL30.GL_RGBA8I;
+                case "RGBA16I": return GL30.GL_RGBA16I;
+                case "RGBA32I": return GL30.GL_RGBA32I;
                 case "RGBA8UI": return GL30.GL_RGBA8UI;
                 case "RGBA16UI": return GL30.GL_RGBA16UI;
                 case "RGBA32UI": return GL30.GL_RGBA32UI;
+                case "RGB10_A2": return GL11.GL_RGB10_A2;
+                case "RGB10_A2UI": return org.lwjgl.opengl.GL33.GL_RGB10_A2UI;
+                case "R8_SNORM": return org.lwjgl.opengl.GL31.GL_R8_SNORM;
+                case "RG8_SNORM": return org.lwjgl.opengl.GL31.GL_RG8_SNORM;
+                case "RGBA8_SNORM": return org.lwjgl.opengl.GL31.GL_RGBA8_SNORM;
+                case "R16_SNORM": return org.lwjgl.opengl.GL31.GL_R16_SNORM;
+                case "RG16_SNORM": return org.lwjgl.opengl.GL31.GL_RG16_SNORM;
+                case "RGBA16_SNORM": return org.lwjgl.opengl.GL31.GL_RGBA16_SNORM;
                 default: throw new IOException("Unsupported image format in image." + name + ": " + fmt);
             }
         }
@@ -203,7 +222,9 @@ public final class ImageResources {
             for (Spec spec : specs.values()) {
                 Entry entry = new Entry(spec);
                 byImageName.put(spec.imageName, entry);
-                bySamplerName.put(spec.samplerName, entry);
+                if (!spec.samplerName.equalsIgnoreCase("none")) {
+                    bySamplerName.put(spec.samplerName, entry);
+                }
                 ordered.add(entry);
             }
         }

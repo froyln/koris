@@ -84,14 +84,12 @@ public final class DimensionPrograms {
                 throw diagnostics.reject("Unsupported dimension.properties key: " + key);
             }
             String folder = key.substring("dimension.".length()).trim();
-            if (!isVanillaFolder(folder)) {
+            if (folder.contains("..") || folder.contains("/") || folder.contains("\\")) {
                 diagnostics.rejectedProperty("dimension.properties:" + key);
-                throw diagnostics.reject("Unsupported dimension.properties mapping: " + key + "=" + value
-                        + " (Koris supports only vanilla world-1, world0, world1)");
+                throw diagnostics.reject("Unsupported dimension.properties mapping: " + key + "=" + value);
             }
-            if (value.isEmpty()) {
-                diagnostics.rejectedProperty("dimension.properties:" + key);
-                throw diagnostics.reject("Empty dimension.properties mapping: " + key);
+            if (!isVanillaFolder(folder) || value.isEmpty()) {
+                continue;
             }
             destinations.add(folder);
             for (String token : value.split("\\s+")) {
@@ -108,9 +106,7 @@ public final class DimensionPrograms {
                 }
                 Integer mapped = parseVanillaDimensionToken(token);
                 if (mapped == null) {
-                    diagnostics.rejectedProperty("dimension.properties:" + key);
-                    throw diagnostics.reject("Unsupported dimension.properties mapping: " + key + "=" + token
-                            + " (Koris supports only explicit vanilla -1/0/1 dimension mappings)");
+                    continue;
                 }
                 String existing = dimToFolder.get(mapped);
                 if (existing != null && !existing.equals(folder)) {

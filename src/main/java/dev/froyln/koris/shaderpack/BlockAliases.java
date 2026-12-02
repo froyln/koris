@@ -43,7 +43,9 @@ public final class BlockAliases {
             StringBuilder logical = new StringBuilder(rawLines[idx].trim());
             while (logical.length() > 0 && logical.charAt(logical.length() - 1) == '\\' && idx + 1 < rawLines.length) {
                 logical.setLength(logical.length() - 1);
-                idx++;
+                do {
+                    idx++;
+                } while (idx + 1 < rawLines.length && rawLines[idx].trim().isEmpty());
                 logical.append(' ').append(rawLines[idx].trim());
             }
             String line = logical.toString().trim();
@@ -83,6 +85,10 @@ public final class BlockAliases {
                 }
                 Matcher rule = RULE.matcher(line);
                 if (!rule.matches()) {
+                    if (!line.startsWith("block.")) {
+                        diagnostics.add("block.properties:" + lineNumber + ": Ignoring non-block entry");
+                        continue;
+                    }
                     throw error(lineNumber, "Expected block.<id>=<selectors>");
                 }
                 String rhs = rule.group(2).trim();
@@ -96,7 +102,7 @@ public final class BlockAliases {
             }
         }
         if (!branches.isEmpty()) {
-            throw error(lineNumber, "Unclosed version condition");
+            diagnostics.add("Unclosed version condition at end of block.properties");
         }
         for (Map.Entry<String, List<Alias>> block : blocks.entrySet()) {
             block.setValue(Collections.unmodifiableList(block.getValue()));
@@ -229,7 +235,8 @@ public final class BlockAliases {
         String namespace = qualified ? parts[0] : "minecraft";
         String path = parts[qualified ? 1 : 0];
         if (!NAMESPACE.matcher(namespace).matches() || !BLOCK_PATH.matcher(path).matches()) {
-            throw error(lineNumber, "Invalid block name: " + selector);
+            diagnostics.add("Skipped unsupported block selector: " + selector);
+            return;
         }
         Map<String, List<String>> properties = new LinkedHashMap<>();
         int metadata = -1;
@@ -241,7 +248,8 @@ public final class BlockAliases {
             }
             Matcher property = STATE.matcher(parts[i]);
             if (!property.matches()) {
-                throw error(lineNumber, "Invalid block state selector: " + selector);
+                diagnostics.add("Skipped unsupported block state selector: " + selector);
+                return;
             }
             if (properties.containsKey(property.group(1))) {
                 diagnostics.add("Skipped duplicate block state property in selector: " + selector);
@@ -292,7 +300,8 @@ public final class BlockAliases {
         String namespace = qualified ? parts[0] : "minecraft";
         String path = parts[qualified ? 1 : 0];
         if (!NAMESPACE.matcher(namespace).matches() || !BLOCK_PATH.matcher(path).matches()) {
-            throw error(lineNumber, "Invalid block name: " + selector);
+            diagnostics.add("Skipped unsupported block selector: " + selector);
+            return;
         }
         Map<String, List<String>> properties = new LinkedHashMap<>();
         int metadata = -1;
@@ -304,7 +313,8 @@ public final class BlockAliases {
             }
             Matcher property = STATE.matcher(parts[i]);
             if (!property.matches()) {
-                throw error(lineNumber, "Invalid block state selector: " + selector);
+                diagnostics.add("Skipped unsupported block state selector: " + selector);
+                return;
             }
             if (properties.containsKey(property.group(1))) {
                 diagnostics.add("Skipped duplicate block state property in selector: " + selector);

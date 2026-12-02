@@ -111,6 +111,9 @@ public final class ShaderPreprocessor {
         defines.put("MC_RENDER_QUALITY", "1.0");
         defines.put("MC_SHADOW_QUALITY", "1.0");
         defines.put("MC_HAND_DEPTH", "0.125");
+        defines.put("MC_NORMAL_MAP", "");
+        defines.put("MC_SPECULAR_MAP", "");
+        defines.put("IS_IRIS", "");
         defines.put("MC_RENDER_STAGE_NONE", "0");
         defines.put("MC_RENDER_STAGE_SKY", "1");
         defines.put("MC_RENDER_STAGE_SUNSET", "2");
@@ -206,7 +209,8 @@ public final class ShaderPreprocessor {
             }
         }
         if (!branches.isEmpty()) {
-            throw new IOException(path + ":" + rawLines.length + ": Unclosed version condition");
+            // Lenient EOF close for .properties files (matches OptiFine/Iris).
+            branches.clear();
         }
     }
 
@@ -318,12 +322,39 @@ public final class ShaderPreprocessor {
         SourceMap.Builder out = new SourceMap.Builder();
         SourceMap.Origin sysOrigin = new SourceMap.Origin("<system-defines>", 0);
 
+        int emittedVersionNum = 0;
         if (activeVersionText != null) {
             String emittedVersion = activeVersionText.replaceAll("\\bcore\\b", "compatibility");
+            Matcher vmNum = Pattern.compile("^\\s*#\\s*version\\s+(\\d+)").matcher(emittedVersion);
+            if (vmNum.find()) {
+                emittedVersionNum = Integer.parseInt(vmNum.group(1));
+            }
+            if (!emittedVersion.contains("compatibility") && !emittedVersion.contains("es")) {
+                Matcher vm = Pattern.compile("^(\\s*#\\s*version\\s+)(\\d+)\\s*$").matcher(emittedVersion);
+                if (vm.matches() && Integer.parseInt(vm.group(2)) >= 150) {
+                    emittedVersion = vm.group(1) + vm.group(2) + " compatibility";
+                }
+            }
             out.appendLine(emittedVersion, activeVersionOrigin);
         }
+        boolean hasGpuShader4 = false;
+        boolean hasTextureLod = false;
         for (HoistedLine ext : hoistedExtensions) {
+            if (ext.text.contains("GL_EXT_gpu_shader4")) {
+                hasGpuShader4 = true;
+            }
+            if (ext.text.contains("GL_ARB_shader_texture_lod")) {
+                hasTextureLod = true;
+            }
             out.appendLine(ext.text, ext.origin);
+        }
+        if (emittedVersionNum > 0 && emittedVersionNum <= 120) {
+            if (!hasGpuShader4) {
+                out.appendLine("#extension GL_EXT_gpu_shader4 : enable", sysOrigin);
+            }
+            if (!hasTextureLod) {
+                out.appendLine("#extension GL_ARB_shader_texture_lod : enable", sysOrigin);
+            }
         }
         for (Map.Entry<String, String> entry : defines.entrySet()) {
             String defLine = entry.getValue().isEmpty()
@@ -334,6 +365,9 @@ public final class ShaderPreprocessor {
 
         for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
             String text = stripLine[lineIdx] ? replacementLine[lineIdx] : lines[lineIdx];
+            if (emittedVersionNum >= 400 && text.contains("clamp(")) {
+                text = fixMixedClampBounds(text);
+            }
             // Avoid emitting an extra trailing empty line from split("\n", -1) when input ended with '\n'.
             if (lineIdx == lines.length - 1 && text.isEmpty() && normalized.endsWith("\n")) {
                 break;
@@ -355,6 +389,80 @@ public final class ShaderPreprocessor {
         } else if (!startInBlock && endInBlock) {
             replacementLine[end] = "/*";
         }
+    }
+
+    private static final Pattern BARE_INT_LIT = Pattern.compile("^[+-]?\\d+$");
+    private static final Pattern FLOAT_LIT = Pattern.compile("^[+-]?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?$");
+
+    /**
+     * In GLSL 400+ on NVIDIA, clamp(float/vec, intLit, floatLit) or clamp(float/vec, floatLit, intLit)
+     * triggers C1101 (ambiguous float vs double overload). Promote the paired integer literal to float.
+     */
+    private static String fixMixedClampBounds(String line) {
+        int searchFrom = 0;
+        StringBuilder out = null;
+        int copied = 0;
+        while (true) {
+            int pos = line.indexOf("clamp(", searchFrom);
+            if (pos < 0) {
+                break;
+            }
+            if (pos > 0 && Character.isJavaIdentifierPart(line.charAt(pos - 1))) {
+                searchFrom = pos + 6;
+                continue;
+            }
+            int open = pos + 5;
+            int depth = 1;
+            int comma1 = -1;
+            int comma2 = -1;
+            int extraComma = -1;
+            int close = -1;
+            for (int i = open + 1; i < line.length(); i++) {
+                char c = line.charAt(i);
+                if (c == '(') {
+                    depth++;
+                } else if (c == ')') {
+                    depth--;
+                    if (depth == 0) {
+                        close = i;
+                        break;
+                    }
+                } else if (c == ',' && depth == 1) {
+                    if (comma1 < 0) {
+                        comma1 = i;
+                    } else if (comma2 < 0) {
+                        comma2 = i;
+                    } else {
+                        extraComma = i;
+                    }
+                }
+            }
+            if (close < 0 || comma1 < 0 || comma2 < 0 || extraComma >= 0) {
+                searchFrom = open + 1;
+                continue;
+            }
+            String a2 = line.substring(comma1 + 1, comma2).trim();
+            String a3 = line.substring(comma2 + 1, close).trim();
+            boolean a2Int = BARE_INT_LIT.matcher(a2).matches();
+            boolean a3Int = BARE_INT_LIT.matcher(a3).matches();
+            boolean a2Float = FLOAT_LIT.matcher(a2).matches();
+            boolean a3Float = FLOAT_LIT.matcher(a3).matches();
+            if ((a2Int && a3Float) || (a2Float && a3Int)) {
+                if (out == null) {
+                    out = new StringBuilder(line.length() + 8);
+                }
+                out.append(line, copied, comma1 + 1);
+                out.append(' ').append(a2Int ? a2 + ".0" : a2);
+                out.append(", ").append(a3Int ? a3 + ".0" : a3);
+                copied = close;
+            }
+            searchFrom = open + 1;
+        }
+        if (out == null) {
+            return line;
+        }
+        out.append(line, copied, line.length());
+        return out.toString();
     }
 
     private static SourceMap.Origin originAt(SourceMap map, int line1Based) {
@@ -382,6 +490,14 @@ public final class ShaderPreprocessor {
      */
     public static SourceMap.MappedSource rewriteIrisCoreVertex(SourceMap.MappedSource input) {
         String src = input.source;
+        if (src.contains("blockEntityId")) {
+            String fixed = Pattern.compile("(?m)^(\\s*)attribute\\s+int\\s+blockEntityId\\s*;")
+                    .matcher(src).replaceAll("$1uniform int blockEntityId;");
+            if (!fixed.equals(src)) {
+                input = new SourceMap.MappedSource(fixed, input.sourceMap);
+                src = fixed;
+            }
+        }
         if (!src.contains("vaPosition") && !src.contains("vaColor") && !src.contains("vaUV0")
                 && !src.contains("vaUV1") && !src.contains("vaUV2") && !src.contains("vaNormal")
                 && !src.contains("modelViewMatrix") && !src.contains("projectionMatrix")

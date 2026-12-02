@@ -249,9 +249,7 @@ public final class PackOptions {
             if (existing == null) {
                 discovered.put(found.name, found);
             } else if (!existing.compatibleWith(found)) {
-                if (existing.kind == found.kind
-                        && existing.defaultValue.equals(found.defaultValue)
-                        && existing.firstSource.equals(found.firstSource)) {
+                if (existing.kind == found.kind) {
                     java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(existing.allowedValues);
                     merged.addAll(found.allowedValues);
                     discovered.put(found.name, new OptionDef(existing.name, existing.kind,
@@ -376,7 +374,7 @@ public final class PackOptions {
             String name = dv.group(2);
             OptionDef def = options.get(name);
             String val = effectiveValues.get(name);
-            if (def != null && def.kind == Kind.DEFINE_VALUE && val != null) {
+            if (def != null && def.kind == Kind.DEFINE_VALUE && val != null && !val.equals(def.defaultValue)) {
                 return dv.group(1) + "#define " + name + " " + val + " //[" + dv.group(4) + "]" + dv.group(5);
             }
             return line;
@@ -386,7 +384,8 @@ public final class PackOptions {
             String name = cv.group(3);
             OptionDef def = options.get(name);
             String val = effectiveValues.get(name);
-            if (def != null && val != null && (def.kind == Kind.CONST_INT || def.kind == Kind.CONST_FLOAT || def.kind == Kind.CONST_BOOL)) {
+            if (def != null && val != null && !val.equals(def.defaultValue)
+                    && (def.kind == Kind.CONST_INT || def.kind == Kind.CONST_FLOAT || def.kind == Kind.CONST_BOOL)) {
                 return cv.group(1) + "const " + cv.group(2) + " " + name + " = " + val + "; //[" + cv.group(5) + "]" + cv.group(6);
             }
             return line;
@@ -396,7 +395,7 @@ public final class PackOptions {
             String name = cb.group(2);
             OptionDef def = options.get(name);
             String val = effectiveValues.get(name);
-            if (def != null && def.kind == Kind.CONST_BOOL && val != null) {
+            if (def != null && def.kind == Kind.CONST_BOOL && val != null && !val.equals(def.defaultValue)) {
                 String tail = cb.group(4) == null ? "" : cb.group(4);
                 return cb.group(1) + "const bool " + name + " = " + val + ";" + tail;
             }
@@ -407,7 +406,7 @@ public final class PackOptions {
             String name = db.group(3);
             OptionDef def = options.get(name);
             String val = effectiveValues.get(name);
-            if (def != null && def.kind == Kind.DEFINE_BOOL && val != null) {
+            if (def != null && def.kind == Kind.DEFINE_BOOL && val != null && !val.equals(def.defaultValue)) {
                 String tail = db.group(4) == null ? "" : db.group(4);
                 boolean enable = "true".equals(val);
                 return db.group(1) + (enable ? "#define " : "//#define ") + name + tail;
@@ -499,11 +498,8 @@ public final class PackOptions {
             } else if (tok.startsWith("!")) {
                 String optName = tok.substring(1);
                 OptionDef def = options.get(optName);
-                if (def == null) {
-                    throw diagnostics.reject("Unknown shader option '" + optName + "' in profile '" + name + "'");
-                }
-                if (!def.isBoolean()) {
-                    throw diagnostics.reject("Cannot negate non-boolean shader option '" + optName + "' in profile '" + name + "'");
+                if (def == null || !def.isBoolean()) {
+                    continue;
                 }
                 values.put(optName, "false");
             } else if (tok.indexOf('=') > 0) {
@@ -512,7 +508,7 @@ public final class PackOptions {
                 String optVal = tok.substring(eq + 1).trim();
                 OptionDef def = options.get(optName);
                 if (def == null) {
-                    throw diagnostics.reject("Unknown shader option '" + optName + "' in profile '" + name + "'");
+                    continue;
                 }
                 if (!def.isValidValue(optVal)) {
                     if (def.kind == Kind.DEFINE_BOOL || def.kind == Kind.CONST_BOOL
@@ -524,11 +520,8 @@ public final class PackOptions {
                 values.put(optName, optVal);
             } else {
                 OptionDef def = options.get(tok);
-                if (def == null) {
-                    throw diagnostics.reject("Unknown shader option '" + tok + "' in profile '" + name + "'");
-                }
-                if (!def.isBoolean()) {
-                    throw diagnostics.reject("Missing value for non-boolean shader option '" + tok + "' in profile '" + name + "'");
+                if (def == null || !def.isBoolean()) {
+                    continue;
                 }
                 values.put(tok, "true");
             }

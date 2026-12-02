@@ -178,6 +178,10 @@ final class CameraUniforms {
         for (int i = 0; i < MATRIX_NAMES.length; i++) {
             out.put(MATRIX_NAMES[i], matrixValue(matrices[i]));
         }
+        out.put("shadowModelView", matrixValue(ShadowDepthPass.shadowModelView()));
+        out.put("shadowModelViewInverse", matrixValue(ShadowDepthPass.shadowModelViewInverse()));
+        out.put("shadowProjection", matrixValue(ShadowDepthPass.shadowProjection()));
+        out.put("shadowProjectionInverse", matrixValue(ShadowDepthPass.shadowProjectionInverse()));
         out.put("upPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC3,
                 env.upPosition().x, env.upPosition().y, env.upPosition().z));
         out.put("sunPosition", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC3,
@@ -221,6 +225,7 @@ final class CameraUniforms {
                 env.eyePosX(), env.eyePosY(), env.eyePosZ()));
         out.put("eyeAltitude", ShaderExpression.Value.ofFloat(env.eyeAltitude()));
         out.put("rainStrength", ShaderExpression.Value.ofFloat(env.rainStrength()));
+        out.put("thunderStrength", ShaderExpression.Value.ofFloat(env.thunderStrength()));
         out.put("wetness", ShaderExpression.Value.ofFloat(env.wetness()));
         out.put("blindness", ShaderExpression.Value.ofFloat(env.blindness()));
         out.put("darknessFactor", ShaderExpression.Value.ofFloat(0.0));
@@ -250,6 +255,45 @@ final class CameraUniforms {
         out.put("heldBlockLightValue2", ShaderExpression.Value.ofInt(env.heldBlockLightValue2()));
         out.put("isElytraFlying", ShaderExpression.Value.ofBool(env.isElytraFlying()));
         out.put("cloudHeight", ShaderExpression.Value.ofFloat(env.cloudHeight()));
+        out.put("is_on_ground", ShaderExpression.Value.ofBool(env.isOnGround()));
+        out.put("is_alive", ShaderExpression.Value.ofBool(true));
+        out.put("is_burning", ShaderExpression.Value.ofBool(env.isBurning()));
+        out.put("is_hurt", ShaderExpression.Value.ofBool(env.isHurt()));
+        out.put("is_in_lava", ShaderExpression.Value.ofBool(env.isInLava()));
+        out.put("is_in_water", ShaderExpression.Value.ofBool(env.isInWater()));
+        out.put("is_invisible", ShaderExpression.Value.ofBool(env.isInvisible()));
+        out.put("is_riding", ShaderExpression.Value.ofBool(false));
+        out.put("is_sneaking", ShaderExpression.Value.ofBool(env.isSneaking()));
+        out.put("is_sprinting", ShaderExpression.Value.ofBool(env.isSprinting()));
+        out.put("is_wet", ShaderExpression.Value.ofBool(env.isInWater() || env.rainStrength() > 0.0f));
+        out.put("is_eye_in_water", ShaderExpression.Value.ofInt(env.isEyeInWater()));
+        out.put("is_first_person", ShaderExpression.Value.ofBool(env.isFirstPerson()));
+        out.put("is_spectator", ShaderExpression.Value.ofBool(false));
+        out.put("is_right_handed", ShaderExpression.Value.ofBool(true));
+        out.put("player_health", ShaderExpression.Value.ofFloat(env.playerHealth()));
+        out.put("max_player_health", ShaderExpression.Value.ofFloat(env.playerMaxHealth()));
+        out.put("player_armor", ShaderExpression.Value.ofFloat(env.playerArmor()));
+        out.put("player_air", ShaderExpression.Value.ofFloat(env.playerAir()));
+        out.put("player_hunger", ShaderExpression.Value.ofFloat(env.playerHunger()));
+        out.put("currentPlayerHealth", ShaderExpression.Value.ofFloat(env.playerHealth()));
+        out.put("maxPlayerHealth", ShaderExpression.Value.ofFloat(env.playerMaxHealth()));
+        out.put("currentPlayerArmor", ShaderExpression.Value.ofFloat(env.playerArmor()));
+        out.put("maxPlayerArmor", ShaderExpression.Value.ofFloat(20.0f));
+        out.put("currentPlayerAir", ShaderExpression.Value.ofFloat(env.playerAir()));
+        out.put("maxPlayerAir", ShaderExpression.Value.ofFloat(300.0f));
+        out.put("currentPlayerHunger", ShaderExpression.Value.ofFloat(env.playerHunger()));
+        out.put("maxPlayerHunger", ShaderExpression.Value.ofFloat(20.0f));
+        out.put("firstPersonCamera", ShaderExpression.Value.ofBool(env.isFirstPerson()));
+        out.put("isSneaking", ShaderExpression.Value.ofBool(env.isSneaking()));
+        out.put("isSprinting", ShaderExpression.Value.ofBool(env.isSprinting()));
+        out.put("isHurt", ShaderExpression.Value.ofBool(env.isHurt()));
+        out.put("isOnGround", ShaderExpression.Value.ofBool(env.isOnGround()));
+        out.put("isBurning", ShaderExpression.Value.ofBool(env.isBurning()));
+        out.put("isInWater", ShaderExpression.Value.ofBool(env.isInWater()));
+        out.put("isInLava", ShaderExpression.Value.ofBool(env.isInLava()));
+        out.put("isSpectator", ShaderExpression.Value.ofBool(false));
+        out.put("pi", ShaderExpression.Value.ofFloat(Math.PI));
+        out.put("PI", ShaderExpression.Value.ofFloat(Math.PI));
     }
 
     private static ShaderExpression.Value matrixValue(FloatBuffer buffer) {

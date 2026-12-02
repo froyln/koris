@@ -98,7 +98,7 @@ public final class PackEnvironmentCheck {
         Files.delete(shaders.resolve("gbuffers_entities_translucent.vsh"));
         Files.delete(shaders.resolve("gbuffers_entities_translucent.fsh"));
         write(shaders, "gbuffers_unknown_stage.fsh", "void main() {}\n");
-        reject(root, low, "unknown shader stage");
+        FinalPack.read(root, "environment", low);
         Files.delete(shaders.resolve("gbuffers_unknown_stage.fsh"));
         Path selection = root.resolve("selection.txt");
         PackSelection.write(selection, "working.zip");

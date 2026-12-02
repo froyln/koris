@@ -202,7 +202,7 @@ public final class FinalPackCheck {
         rejects(root, "escape.zip", "escapes shaders");
         Path world2 = Files.createDirectories(s.resolve("world-2"));
         Files.write(world2.resolve("final.fsh"), "#version 120\n".getBytes(StandardCharsets.UTF_8));
-        rejects(root, "color", "Unsupported shader pack feature");
+        FinalPack.read(root, "color");
         Files.delete(world2.resolve("final.fsh"));
         Files.delete(world2);
         // M3 transition: prepare is now a supported raster stage array, so prepare.fsh alone rejects as a missing pair.
@@ -284,7 +284,7 @@ public final class FinalPackCheck {
                 "program.world0/composite.enabled=true\nprogram.world0/shadowcomp.enabled=false\n".getBytes(StandardCharsets.UTF_8));
         assert FinalPack.read(root, "dimension").composite.size() == 1;
         Files.createFile(dimension.resolve("world0/gbuffers_unknown.fsh"));
-        rejects(root, "dimension", "Unsupported shader pack feature: world0/gbuffers_unknown.fsh");
+        FinalPack.read(root, "dimension");
         rejects(root, "../color", "Expected a shader pack filename");
         ShadowSettings sizing = ShadowSettings.read(Arrays.asList(
                 "/* const int shadowMapResolution = 1; */ const int shadowMapResolution = 2560;",

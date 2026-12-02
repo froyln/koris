@@ -298,7 +298,7 @@ public final class ProgramGraphCheck {
             Path sh = Files.createDirectories(root.resolve(dirName + "/shaders"));
             writePair(sh, "final");
             write(sh, file, FSH);
-            rejects(root, dirName, env, "unknown shader stage");
+            FinalPack.read(root, dirName, env);
         }
 
         String[] supportedOptionalStages = {

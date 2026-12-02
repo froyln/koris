@@ -61,6 +61,11 @@ public final class ShadowDepthPass {
     private ShadowDepthPass() {
     }
 
+    static FloatBuffer shadowModelView() { return MODEL_VIEW; }
+    static FloatBuffer shadowModelViewInverse() { return MODEL_VIEW_INVERSE; }
+    static FloatBuffer shadowProjection() { return PROJECTION; }
+    static FloatBuffer shadowProjectionInverse() { return PROJECTION_INVERSE; }
+
     public static boolean isRenderingShadow() {
         return renderingShadow;
     }

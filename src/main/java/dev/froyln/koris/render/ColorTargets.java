@@ -298,12 +298,14 @@ final class ColorTargets {
             case GL30.GL_R16F:
             case GL30.GL_R32F:
             case GL31.GL_R8_SNORM:
+            case GL31.GL_R16_SNORM:
                 return GL11.GL_RED;
             case GL30.GL_RG8:
             case GL30.GL_RG16:
             case GL30.GL_RG16F:
             case GL30.GL_RG32F:
             case GL31.GL_RG8_SNORM:
+            case GL31.GL_RG16_SNORM:
                 return GL30.GL_RG;
             case GL11.GL_RGB8:
             case GL11.GL_RGB16:
@@ -311,6 +313,7 @@ final class ColorTargets {
             case GL30.GL_RGB32F:
             case GL30.GL_R11F_G11F_B10F:
             case GL31.GL_RGB8_SNORM:
+            case GL31.GL_RGB16_SNORM:
                 return GL11.GL_RGB;
             default:
                 return GL11.GL_RGBA;
@@ -359,6 +362,11 @@ final class ColorTargets {
             case GL31.GL_RGB8_SNORM:
             case GL31.GL_RGBA8_SNORM:
                 return GL11.GL_BYTE;
+            case GL31.GL_R16_SNORM:
+            case GL31.GL_RG16_SNORM:
+            case GL31.GL_RGB16_SNORM:
+            case GL31.GL_RGBA16_SNORM:
+                return GL11.GL_SHORT;
             default:
                 return GL11.GL_UNSIGNED_BYTE;
         }
@@ -399,6 +407,10 @@ final class ColorTargets {
             case "RG8_SNORM": return GL31.GL_RG8_SNORM;
             case "RGB8_SNORM": return GL31.GL_RGB8_SNORM;
             case "RGBA8_SNORM": return GL31.GL_RGBA8_SNORM;
+            case "R16_SNORM": return GL31.GL_R16_SNORM;
+            case "RG16_SNORM": return GL31.GL_RG16_SNORM;
+            case "RGB16_SNORM": return GL31.GL_RGB16_SNORM;
+            case "RGBA16_SNORM": return GL31.GL_RGBA16_SNORM;
             case "RGB16": return GL11.GL_RGB16;
             case "RGBA16": return GL11.GL_RGBA16;
             case "R16": return GL30.GL_R16;
@@ -492,6 +504,10 @@ final class ColorTargets {
             case GL31.GL_RG8_SNORM: return 2;
             case GL31.GL_RGB8_SNORM: return 3;
             case GL31.GL_RGBA8_SNORM: return 4;
+            case GL31.GL_R16_SNORM: return 2;
+            case GL31.GL_RG16_SNORM: return 4;
+            case GL31.GL_RGB16_SNORM: return 6;
+            case GL31.GL_RGBA16_SNORM: return 8;
             default: return 4;
         }
     }

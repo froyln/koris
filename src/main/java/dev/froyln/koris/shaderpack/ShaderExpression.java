@@ -135,6 +135,10 @@ public final class ShaderExpression {
         addInput("gbufferProjectionInverse", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
         addInput("gbufferPreviousModelView", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
         addInput("gbufferPreviousProjection", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
+        addInput("shadowModelView", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
+        addInput("shadowModelViewInverse", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
+        addInput("shadowProjection", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
+        addInput("shadowProjectionInverse", ExprType.MAT4, UpdateFrequency.PER_FRAME, true);
         addInput("viewWidth", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
         addInput("viewHeight", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
         addInput("aspectRatio", ExprType.FLOAT, UpdateFrequency.PER_FRAME, true);
@@ -152,6 +156,7 @@ public final class ShaderExpression {
         addInput("eyePosition", ExprType.VEC3, UpdateFrequency.PER_FRAME, false);
         addInput("eyeAltitude", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
         addInput("rainStrength", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("thunderStrength", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
         addInput("wetness", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
         addInput("lightningBoltPosition", ExprType.VEC4, UpdateFrequency.PER_FRAME, false);
         addInput("biome_category", ExprType.INT, UpdateFrequency.PER_FRAME, false);
@@ -191,6 +196,45 @@ public final class ShaderExpression {
         addInput("heldBlockLightValue2", ExprType.INT, UpdateFrequency.PER_TICK, false);
         addInput("isElytraFlying", ExprType.BOOL, UpdateFrequency.PER_TICK, false);
         addInput("cloudHeight", ExprType.FLOAT, UpdateFrequency.PER_TICK, false);
+        addInput("is_on_ground", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_alive", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_burning", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_hurt", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_in_lava", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_in_water", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_invisible", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_riding", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_sneaking", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_sprinting", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_wet", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_eye_in_water", ExprType.INT, UpdateFrequency.PER_FRAME, false);
+        addInput("is_first_person", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_spectator", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("is_right_handed", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("player_health", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("max_player_health", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("player_armor", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("player_air", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("player_hunger", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("currentPlayerHealth", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("maxPlayerHealth", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("currentPlayerArmor", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("maxPlayerArmor", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("currentPlayerAir", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("maxPlayerAir", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("currentPlayerHunger", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("maxPlayerHunger", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("firstPersonCamera", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isSneaking", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isSprinting", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isHurt", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isOnGround", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isBurning", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isInWater", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isInLava", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("isSpectator", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
+        addInput("pi", ExprType.FLOAT, UpdateFrequency.PER_TICK, false);
+        addInput("PI", ExprType.FLOAT, UpdateFrequency.PER_TICK, false);
     }
 
     private static void addInput(String name, ExprType type, UpdateFrequency freq, boolean glsl) {
@@ -793,6 +837,16 @@ public final class ShaderExpression {
                     double x = v[0].asDouble();
                     return Value.ofFloat(x - Math.floor(x));
                 }
+                case "random": {
+                    if (v.length == 0) {
+                        return Value.ofFloat(Math.random());
+                    }
+                    long seed = Double.doubleToLongBits(v[0].asDouble());
+                    seed = (seed ^ (seed >>> 33)) * 0xff51afd7ed558ccdL;
+                    seed = (seed ^ (seed >>> 33)) * 0xc4ceb9fe1a85ec53L;
+                    seed = seed ^ (seed >>> 33);
+                    return Value.ofFloat(((seed >>> 11) * 0x1.0p-53));
+                }
                 case "min":
                     if (type == ExprType.INT) {
                         int m = v[0].intVal;
@@ -1102,7 +1156,7 @@ public final class ShaderExpression {
     public static ResolvedGraph resolveAll(List<RawDeclaration> rawDeclarations) throws IOException {
         Map<String, ExprType> declaredTypes = new LinkedHashMap<>();
         for (RawDeclaration raw : rawDeclarations) {
-            if (BUILTIN_INPUTS.containsKey(raw.name) || isBuiltinConstant(raw.name)) {
+            if (isBuiltinConstant(raw.name)) {
                 throw new IOException("Custom shader expression shadows built-in symbol: " + raw.name);
             }
             if (declaredTypes.containsKey(raw.name)) {
@@ -1619,7 +1673,11 @@ public final class ShaderExpression {
                 if (isFloat) {
                     return new LiteralNode(Value.ofFloat(Double.parseDouble(num)), num);
                 }
-                return new LiteralNode(Value.ofInt(Integer.parseInt(num)), num);
+                try {
+                    return new LiteralNode(Value.ofInt(Integer.parseInt(num)), num);
+                } catch (NumberFormatException overflow) {
+                    return new LiteralNode(Value.ofFloat(Double.parseDouble(num)), num);
+                }
             } catch (NumberFormatException e) {
                 throw new IOException("Invalid numeric literal '" + num + "' in " + owner, e);
             }
@@ -1702,6 +1760,16 @@ public final class ShaderExpression {
                     boolean cpu = fn.equals("exp10") || fn.equals("log10") || fn.equals("round");
                     return new CallNode(fn, Collections.singletonList(coerceOrFail(args.get(0), ExprType.FLOAT, fn)),
                             ExprType.FLOAT, cpu);
+                }
+                case "random": {
+                    if (n == 0) {
+                        return new CallNode(fn, Collections.emptyList(), ExprType.FLOAT, true);
+                    }
+                    if (n == 1 && args.get(0).type.isNumericScalar()) {
+                        return new CallNode(fn, Collections.singletonList(coerceOrFail(args.get(0), ExprType.FLOAT, fn)),
+                                ExprType.FLOAT, true);
+                    }
+                    throw badSig(fn, args);
                 }
                 case "atan": {
                     if ((n != 1 && n != 2)) throw badSig(fn, args);
@@ -1953,6 +2021,9 @@ public final class ShaderExpression {
             if (node.type == target) return node;
             if (node.type == ExprType.INT && target == ExprType.FLOAT) {
                 return new CastNode(node, ExprType.FLOAT);
+            }
+            if (node.type == ExprType.FLOAT && target == ExprType.INT) {
+                return new CastNode(node, target);
             }
             if (node.type.isIntVector() && target.isFloatVector() && node.type.size == target.size) {
                 return new CastNode(node, target);

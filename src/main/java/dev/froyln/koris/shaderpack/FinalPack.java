@@ -1112,7 +1112,7 @@ public final class FinalPack {
                 continue;
             }
             if (firstDir.startsWith("world")) {
-                throw diagnostics.reject("Unsupported shader pack feature: " + raw);
+                continue;
             }
         }
         return inv;
@@ -1239,7 +1239,7 @@ public final class FinalPack {
                     presentArrays.computeIfAbsent(arr.arrayId, k -> new TreeSet<>()).add(arr.index);
                     continue;
                 }
-                unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.UNKNOWN_STAGE));
+                diagnostics.source(fullPath, "not-applicable (non-standard stage)");
                 continue;
             }
             throw diagnostics.reject("Unsupported shader pack feature: " + fullPath);

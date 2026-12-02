@@ -24,7 +24,7 @@ import java.util.List;
 final class WorldUniforms {
     enum Input {
         near(GL11.GL_FLOAT), far(GL11.GL_FLOAT), viewWidth(GL11.GL_FLOAT), viewHeight(GL11.GL_FLOAT),
-        aspectRatio(GL11.GL_FLOAT), rainStrength(GL11.GL_FLOAT), wetness(GL11.GL_FLOAT),
+        aspectRatio(GL11.GL_FLOAT), rainStrength(GL11.GL_FLOAT), thunderStrength(GL11.GL_FLOAT), wetness(GL11.GL_FLOAT),
         sunAngle(GL11.GL_FLOAT), shadowAngle(GL11.GL_FLOAT), eyeAltitude(GL11.GL_FLOAT), screenBrightness(GL11.GL_FLOAT),
         nightVision(GL11.GL_FLOAT), blindness(GL11.GL_FLOAT), darknessFactor(GL11.GL_FLOAT),
         darknessLightFactor(GL11.GL_FLOAT), playerMood(GL11.GL_FLOAT), cloudHeight(GL11.GL_FLOAT),
@@ -74,6 +74,7 @@ final class WorldUniforms {
     private float near;
     private float far;
     private float rain;
+    private float thunder;
     private float wetness;
     private boolean wetnessInit;
     private float sun;
@@ -175,6 +176,7 @@ final class WorldUniforms {
         near = w / (z - 1);
         far = w / (z + 1);
         rain = client.world.getRainStrength(partialTicks);
+        thunder = client.world.getThunderStrength(partialTicks);
         if (!wetnessInit) {
             wetness = rain;
             wetnessInit = true;
@@ -328,6 +330,7 @@ final class WorldUniforms {
     float near() { return near; }
     float far() { return far; }
     float rainStrength() { return rain; }
+    float thunderStrength() { return thunder; }
     float wetness() { return wetness; }
     float sunAngle() { return sun; }
     float eyeAltitude() { return eyeAltitude; }
@@ -378,6 +381,20 @@ final class WorldUniforms {
     int heldBlockLightValue() { return heldBlockLightValue; }
     int heldBlockLightValue2() { return heldBlockLightValue2; }
     boolean isElytraFlying() { return elytraFlying; }
+    boolean isOnGround() { return onGround; }
+    boolean isBurning() { return burning; }
+    boolean isHurt() { return hurt; }
+    boolean isInLava() { return inLava; }
+    boolean isInWater() { return inWater; }
+    boolean isInvisible() { return invisible; }
+    boolean isSneaking() { return sneaking; }
+    boolean isSprinting() { return sprinting; }
+    boolean isFirstPerson() { return firstPerson; }
+    float playerHealth() { return playerHealth; }
+    float playerMaxHealth() { return playerMaxHealth; }
+    float playerArmor() { return playerArmor; }
+    float playerAir() { return playerAir; }
+    float playerHunger() { return playerHunger; }
     float eyePosX() { return eyePosX; }
     float eyePosY() { return eyePosY; }
     float eyePosZ() { return eyePosZ; }
@@ -418,6 +435,7 @@ final class WorldUniforms {
         set1f(l, Input.near, near);
         set1f(l, Input.far, far);
         set1f(l, Input.rainStrength, rain);
+        set1f(l, Input.thunderStrength, thunder);
         set1f(l, Input.wetness, wetness);
         set1f(l, Input.sunAngle, sun);
         set1f(l, Input.shadowAngle, sun < 0.5f ? sun : sun - 0.5f);

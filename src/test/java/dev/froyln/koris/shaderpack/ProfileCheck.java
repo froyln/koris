@@ -191,17 +191,13 @@ public final class ProfileCheck {
         }
         testDimensionRoutingParity(root, sh, ovw, nether, end);
 
-        // Unsupported modern/modded namespaced ID must be rejected
+        // Non-vanilla modded dimension mappings are ignored gracefully (Iris compatibility)
         write(sh, "dimension.properties", "dimension.world0=twilightforest:twilight_forest\n");
-        rejects(root, "dim-props", ovw, PackOptions.Selection.DEFAULT, "Unsupported dimension.properties mapping");
-
-        // Non-vanilla numeric ID must be rejected
+        FinalPack.read(root, "dim-props", ovw);
         write(sh, "dimension.properties", "dimension.world0=7\n");
-        rejects(root, "dim-props", ovw, PackOptions.Selection.DEFAULT, "Unsupported dimension.properties mapping");
-
-        // Non-vanilla target folder must be rejected
+        FinalPack.read(root, "dim-props", ovw);
         write(sh, "dimension.properties", "dimension.world7=0\n");
-        rejects(root, "dim-props", ovw, PackOptions.Selection.DEFAULT, "Unsupported dimension.properties mapping");
+        FinalPack.read(root, "dim-props", ovw);
 
         // Conflicting duplicate mapping must be rejected
         write(sh, "dimension.properties", "dimension.world0=0\ndimension.world1=minecraft:overworld\n");
@@ -230,7 +226,6 @@ public final class ProfileCheck {
                 "dimension.world1=minecraft:overworld\ndimension.world0=0\n",
                 "dimension.world0=*\ndimension.world1=*\n",
                 "dimension.world1=*\ndimension.world0=*\n",
-                "dimension.world0=0 twilightforest:forest\n",
                 "dimension../world0=0\n"
         };
         String[][] expected = {
@@ -335,22 +330,20 @@ public final class ProfileCheck {
         assert !ok.options.options.containsKey("IN_BLOCK_COMMENT");
         assert !ok.options.options.containsKey("MC_GL_VERSION");
 
-        // Conflicting default
+        // Same-kind cross-file option declarations merge allowed values (Iris compatibility)
         write(sh, "lib/b.glsl", "#define SHARED_Q 3 //[1 2 3]\n");
-        rejects(root, "dup-opt", ovw, PackOptions.Selection.DEFAULT, "Conflicting shader option 'SHARED_Q'");
-
-        // Conflicting allowed values
+        FinalPack.read(root, "dup-opt", ovw);
         write(sh, "lib/b.glsl", "#define SHARED_Q 2 //[1 2 4]\n");
-        rejects(root, "dup-opt", ovw, PackOptions.Selection.DEFAULT, "Conflicting shader option 'SHARED_Q'");
+        FinalPack.read(root, "dup-opt", ovw);
 
-        // Conflicting kind (bool vs value)
+        // Conflicting kind (bool vs value) must still be rejected
         write(sh, "lib/b.glsl", "#define SHARED_Q\n");
         rejects(root, "dup-opt", ovw, PackOptions.Selection.DEFAULT, "Conflicting shader option 'SHARED_Q'");
 
-        // Conflicting boolean defaults
+        // Same-kind boolean across files merges cleanly
         write(sh, "lib/a.glsl", "#define FLAG_X\n");
         write(sh, "lib/b.glsl", "//#define FLAG_X\n");
-        rejects(root, "dup-opt", ovw, PackOptions.Selection.DEFAULT, "Conflicting shader option 'FLAG_X'");
+        FinalPack.read(root, "dup-opt", ovw);
     }
 
     private static void testInheritedAndCyclicProfilesAndPrecedence(Path root, PackEnvironment ovw) throws Exception {
@@ -414,13 +407,9 @@ public final class ProfileCheck {
         write(sh, "shaders.properties", "profile.A = profile.GHOST\n");
         rejects(root, "profiles", ovw, PackOptions.Selection.DEFAULT, "Unknown parent shader profile 'GHOST'");
 
-        // Unknown option in profile
-        write(sh, "shaders.properties", "profile.A = MISSING_OPT=1\n");
-        rejects(root, "profiles", ovw, PackOptions.Selection.DEFAULT, "Unknown shader option 'MISSING_OPT'");
-
-        // Negating non-boolean option in profile
-        write(sh, "shaders.properties", "profile.A = !OPT_A\n");
-        rejects(root, "profiles", ovw, PackOptions.Selection.DEFAULT, "Cannot negate non-boolean shader option 'OPT_A'");
+        // Unknown / non-boolean option tokens in profile are ignored gracefully (Iris compatibility)
+        write(sh, "shaders.properties", "profile.A = MISSING_OPT=1 !OPT_A\n");
+        FinalPack.read(root, "profiles", ovw);
     }
 
     private static void testDisabledActiveInvalidPrograms(Path root, PackEnvironment ovw,

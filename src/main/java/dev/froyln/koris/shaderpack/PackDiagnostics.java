@@ -52,8 +52,9 @@ public final class PackDiagnostics {
                 status = "implemented (neutral: legacy atlas has no anisotropy path)";
             } else if (key.startsWith("flip.") || key.startsWith("size.buffer.")) {
                 status = "implemented (validated target plan)";
-            } else if (key.matches("(?:vignette|sun|moon|stars|sky|weather|separateAo|oldLighting|oldHandLight|dynamicHandLight|underwaterOverlay|beacon\\.beam\\.depth|rain\\.depth|clouds|fog|texture\\.noise|particles\\.ordering|particles\\.before\\.deferred|frustum\\.culling|occlusion\\.culling|shadow\\.culling|supportsColorCorrection|moonPhase|separateEntityDraws|skipAllRendering|fallbackTex|allowConcurrentCompute|dhClouds|voxelizeLightBlocks|endFlashShadows|backFace\\.(?:solid|cutout|cutoutMipped|translucent))")
-                    || key.startsWith("dhShadow.") || key.startsWith("photonics.") || key.startsWith("voxy.")) {
+            } else if (key.matches("(?:vignette|sun|sun\\.enabled|moon|moon\\.enabled|stars|stars\\.enabled|sky|sky\\.enabled|clouds\\.enabled|handDepthMul|renderResMul|shadowResMul|antialiasingLevel|normalMapEnabled|specularMapEnabled|tweakBlockDamage|shadowClipFrustrum|shadowClipFrustum|weather|separateAo|oldLighting|oldHandLight|dynamicHandLight|underwaterOverlay|beacon\\.beam\\.depth|rain\\.depth|clouds|fog|texture\\.noise|particles\\.ordering|particles\\.before\\.deferred|frustum\\.culling|occlusion\\.culling|shadow\\.culling|supportsColorCorrection|moonPhase|separateEntityDraws|skipAllRendering|fallbackTex|allowConcurrentCompute|dhClouds|voxelizeLightBlocks|endFlashShadows|backFace\\.(?:solid|cutout|cutoutMipped|translucent))")
+                    || key.startsWith("dhShadow.") || key.startsWith("photonics.") || key.startsWith("voxy.")
+                    || key.startsWith("version.") || key.startsWith("coloring.")) {
                 status = "implemented (existing raster subset)";
             } else if (key.matches("(?:uniform|variable)\\.(?:float|int|bool|vec[234])\\.[A-Za-z_]\\w*")) {
                 status = "implemented (existing expression subset)";

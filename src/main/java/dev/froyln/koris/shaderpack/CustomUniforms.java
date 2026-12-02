@@ -27,7 +27,7 @@ public final class CustomUniforms {
     private static final Pattern BLEND_PROGRAM_KEY = Pattern.compile("blend\\.([A-Za-z0-9_]+)");
     private static final Pattern SCALE_KEY = Pattern.compile("scale\\.((?:setup|begin|prepare|deferred|composite)(?:[1-9][0-9]?)?)");
     private static final Pattern PROGRAM_ENABLED_KEY = Pattern.compile(
-            "program\\.(?:(world-?[0-9]+)/)?([A-Za-z_][A-Za-z0-9_]*)\\.+enabled");
+            "program\\.(?:(world[A-Za-z0-9_-]+)/)?([A-Za-z_][A-Za-z0-9_]*)\\.+enabled");
 
     private final PackDiagnostics diagnostics;
     private final Map<String, String> environmentDefines;
@@ -122,10 +122,25 @@ public final class CustomUniforms {
         noiseTexture = noise;
 
         vignette = readToggle(properties, "vignette");
-        sun = readToggle(properties, "sun");
-        moon = readToggle(properties, "moon");
-        stars = readToggle(properties, "stars");
-        sky = readToggle(properties, "sky");
+        sun = properties.containsKey("sun.enabled") ? readLenientToggle(properties, "sun.enabled") : readToggle(properties, "sun");
+        moon = properties.containsKey("moon.enabled") ? readLenientToggle(properties, "moon.enabled") : readToggle(properties, "moon");
+        stars = properties.containsKey("stars.enabled") ? readLenientToggle(properties, "stars.enabled") : readToggle(properties, "stars");
+        sky = properties.containsKey("sky.enabled") ? readLenientToggle(properties, "sky.enabled") : readToggle(properties, "sky");
+        properties.remove("sun");
+        properties.remove("moon");
+        properties.remove("stars");
+        properties.remove("sky");
+        properties.remove("clouds.enabled");
+        properties.remove("handDepthMul");
+        properties.remove("renderResMul");
+        properties.remove("shadowResMul");
+        properties.remove("antialiasingLevel");
+        properties.remove("normalMapEnabled");
+        properties.remove("specularMapEnabled");
+        properties.remove("tweakBlockDamage");
+        properties.remove("shadowClipFrustrum");
+        properties.remove("shadowClipFrustum");
+        properties.keySet().removeIf(k -> k != null && (k.toString().startsWith("version.") || k.toString().startsWith("coloring.")));
         weather = readToggle(properties, "weather");
         separateAo = properties.containsKey("separateAo") && readToggle(properties, "separateAo");
         oldLighting = readToggle(properties, "oldLighting");
@@ -384,7 +399,7 @@ public final class CustomUniforms {
             if (!value.matches("minecraft:textures/[a-z0-9_/.-]+\\.png") || value.contains("//")) {
                 throw new IOException(key + " must name a Minecraft textures/ PNG");
             }
-        } else if (!value.matches("/?[A-Za-z0-9_/.-]+\\.png")) {
+        } else if (!value.matches("/?[A-Za-z0-9_/.+-]+\\.png")) {
             throw new IOException("Invalid pack texture path for " + key + ": " + value);
         }
     }
@@ -392,6 +407,14 @@ public final class CustomUniforms {
     private static String removeTrimmed(Properties properties, String key) {
         String value = (String) properties.remove(key);
         return value == null ? null : value.trim();
+    }
+
+    private static boolean readLenientToggle(Properties properties, String key) {
+        String value = removeTrimmed(properties, key);
+        if (value == null) {
+            return true;
+        }
+        return !value.equalsIgnoreCase("false") && !value.equalsIgnoreCase("off") && !value.equals("0");
     }
 
     private static boolean readToggle(Properties properties, String key) throws IOException {
