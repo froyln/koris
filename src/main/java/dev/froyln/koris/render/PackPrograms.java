@@ -596,6 +596,8 @@ final class PackPrograms {
             int target = packTex.glTarget;
             int filter = packTex.blur ? GL11.GL_LINEAR : GL11.GL_NEAREST;
             int wrap = packTex.clamp ? GL12.GL_CLAMP_TO_EDGE : GL11.GL_REPEAT;
+            int prevAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
             GL11.glBindTexture(target, handle);
             GL11.glTexParameteri(target, GL11.GL_TEXTURE_MIN_FILTER, filter);
             GL11.glTexParameteri(target, GL11.GL_TEXTURE_MAG_FILTER, filter);
@@ -614,6 +616,7 @@ final class PackPrograms {
                         packTex.pixelFormat, packTex.pixelType, buf);
             }
             GL11.glBindTexture(target, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevAlign);
             return new TextureRef(null, handle, target);
         }
         BufferedImage img = ImageIO.read(new ByteArrayInputStream(packTex.pngBytes));
@@ -801,7 +804,7 @@ final class PackPrograms {
                     coloredShadow || coloredShadow1 ? ShadowDepthPass.textureHandle(2) : 0,
                     coloredShadow1 ? ShadowDepthPass.textureHandle(3) : 0);
             GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, handle);
+            GL11.glBindTexture(b.glTarget(), handle);
         }
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
     }
@@ -1465,6 +1468,7 @@ final class PackPrograms {
         final int entityColorLoc;
         final int blockEntityIdLoc;
         final int currentItemIdLoc;
+        final int renderStageLoc;
 
         GeometryPass(String name, int handle, int[] outputs, boolean receivesShadow,
                      SamplerList samplers, AlphaTest alphaTest, int disabledBlendMask,
@@ -1486,6 +1490,7 @@ final class PackPrograms {
             this.entityColorLoc = GL20.glGetUniformLocation(handle, "entityColor");
             this.blockEntityIdLoc = GL20.glGetUniformLocation(handle, "blockEntityId");
             this.currentItemIdLoc = GL20.glGetUniformLocation(handle, "currentRenderedItemId");
+            this.renderStageLoc = GL20.glGetUniformLocation(handle, "renderStage");
         }
     }
 

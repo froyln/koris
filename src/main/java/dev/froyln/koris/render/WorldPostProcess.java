@@ -1224,9 +1224,10 @@ public final class WorldPostProcess {
             if (savedTextures != null) {
                 for (int i = 0; i < bindings.size(); i++) {
                     PackPrograms.SamplerBinding b = bindings.get(i);
+                    int target = b.glTarget();
                     GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
-                    savedTextures[i] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D,
+                    savedTextures[i] = GL11.glGetInteger(textureBindingQuery(target));
+                    GL11.glBindTexture(target,
                             b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.geometryRead(b.index, pass.outputs)
                                     : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
                 }
@@ -1313,6 +1314,9 @@ public final class WorldPostProcess {
             if (pass.currentItemIdLoc >= 0) {
                 GL20.glUniform1i(pass.currentItemIdLoc, currentRenderedItemId);
             }
+            if (pass.renderStageLoc >= 0) {
+                GL20.glUniform1i(pass.renderStageLoc, renderStageFor(requested, water));
+            }
             int result = draw.getAsInt();
             if (!pass.logged && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == pass.handle) {
                 pass.logged = true;
@@ -1364,8 +1368,9 @@ public final class WorldPostProcess {
             }
             if (savedTextures != null) {
                 for (int i = 0; i < bindings.size(); i++) {
-                    GL13.glActiveTexture(GL13.GL_TEXTURE0 + bindings.get(i).unit);
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, savedTextures[i]);
+                    PackPrograms.SamplerBinding b = bindings.get(i);
+                    GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
+                    GL11.glBindTexture(b.glTarget(), savedTextures[i]);
                 }
                 GL13.glActiveTexture(savedActiveUnit);
             }
@@ -1374,6 +1379,50 @@ public final class WorldPostProcess {
                 recordTraceEvent(geometryPhaseFor(requested), requested.sourceName, pass.name,
                         System.nanoTime() - traceStart);
             }
+        }
+    }
+
+    private static int textureBindingQuery(int glTarget) {
+        if (glTarget == org.lwjgl.opengl.GL12.GL_TEXTURE_3D) {
+            return org.lwjgl.opengl.GL12.GL_TEXTURE_BINDING_3D;
+        }
+        if (glTarget == GL11.GL_TEXTURE_1D) {
+            return GL11.GL_TEXTURE_BINDING_1D;
+        }
+        return GL11.GL_TEXTURE_BINDING_2D;
+    }
+
+    private static int renderStageFor(ProgramId requested, boolean water) {
+        if (requested == null) {
+            return water ? 17 : 8;
+        }
+        switch (requested) {
+            case SKY_BASIC: return 1;
+            case SKY_TEXTURED: return 4;
+            case CLOUDS: return 20;
+            case TERRAIN:
+            case TERRAIN_SOLID: return 8;
+            case TERRAIN_CUTOUT: return 10;
+            case WATER: return 17;
+            case DAMAGED_BLOCK: return 13;
+            case BLOCK:
+            case BLOCK_TRANSLUCENT:
+            case BEACON_BEAM: return 12;
+            case ENTITIES:
+            case ENTITIES_TRANSLUCENT:
+            case ENTITIES_GLOWING:
+            case ARMOR_GLINT:
+            case SPIDER_EYES:
+            case ITEM:
+            case LIGHTNING: return 11;
+            case HAND: return 16;
+            case HAND_WATER: return 23;
+            case WEATHER: return 21;
+            case PARTICLES:
+            case PARTICLES_TRANSLUCENT:
+            case TEXTURED:
+            case TEXTURED_LIT: return 19;
+            default: return 0;
         }
     }
 
@@ -1795,9 +1844,17 @@ public final class WorldPostProcess {
             if (pass.samplers.needsShadowTex1) {
                 previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
             }
+            if (programs.images != null && !programs.images.isEmpty()) {
+                programs.images.ensureAllocated(width, height);
+                programs.images.bindAll();
+            }
+            if (programs.ssbos != null && !programs.ssbos.isEmpty()) {
+                programs.ssbos.ensureAllocated(width, height);
+                programs.ssbos.bindAll();
+            }
             for (PackPrograms.SamplerBinding b : pass.samplers.bindings) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,
+                GL11.glBindTexture(b.glTarget(),
                         b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.read(b.index, (pass.mipmapMask & (1 << b.index)) != 0) : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
