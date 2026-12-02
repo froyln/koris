@@ -294,6 +294,15 @@ final class CameraUniforms {
         out.put("isSpectator", ShaderExpression.Value.ofBool(false));
         out.put("pi", ShaderExpression.Value.ofFloat(Math.PI));
         out.put("PI", ShaderExpression.Value.ofFloat(Math.PI));
+        out.put("atlasSize", ShaderExpression.Value.ofVector(ShaderExpression.ExprType.VEC2,
+                env.atlasWidth(), env.atlasHeight()));
+        out.put("centerDepthSmooth", ShaderExpression.Value.ofFloat(env.centerDepthSmooth()));
+        out.put("fogStart", ShaderExpression.Value.ofFloat(env.fogStart()));
+        out.put("fogEnd", ShaderExpression.Value.ofFloat(env.fogEnd()));
+        out.put("fogDensity", ShaderExpression.Value.ofFloat(env.fogDensity()));
+        out.put("fogShape", ShaderExpression.Value.ofInt(env.fogShape()));
+        out.put("hideGUI", ShaderExpression.Value.ofInt(env.hideGUI()));
+        out.put("playerMood", ShaderExpression.Value.ofFloat(0.0f));
     }
 
     private static ShaderExpression.Value matrixValue(FloatBuffer buffer) {

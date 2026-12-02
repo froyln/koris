@@ -63,15 +63,15 @@ public final class PackDiagnostics {
                     || key.matches("image\\.[A-Za-z0-9_]+")
                     || key.matches("bufferObject\\.[0-9]+")
                     || key.matches("indirect\\.[A-Za-z0-9_]+")
-                    || key.matches("alphaTest\\.[A-Za-z0-9_]+")
-                    || key.matches("blend\\.[A-Za-z0-9_]+(?:\\.colortex[0-9]{1,2})?")
-                    || key.matches("scale\\.(?:setup|begin|prepare|deferred|composite)(?:[1-9][0-9]?)?")
+                    || key.matches("alphaTest\\.(?:program\\.)?(?:world[A-Za-z0-9_-]+/)?[A-Za-z0-9_]+")
+                    || key.matches("blend\\.(?:program\\.)?(?:world[A-Za-z0-9_-]+/)?[A-Za-z0-9_]+(?:\\.colortex[0-9]{1,2})?")
+                    || key.matches("scale\\.(?:program\\.)?(?:world[A-Za-z0-9_-]+/)?(?:setup|begin|prepare|deferred|composite)(?:[1-9][0-9]?)?")
                     || key.matches("program\\..+\\.enabled")) {
                 status = "implemented (validated subset)";
             } else if (key.matches("shadow(?:Entities|Player|BlockEntities|Terrain|Translucent)")) {
                 status = "implemented (shadow casters)";
             } else {
-                status = "rejected (behavior unavailable)";
+                status = "ignored (unknown property)";
             }
             properties.put(key, status);
         }
@@ -131,6 +131,10 @@ public final class PackDiagnostics {
 
     void rejectedProperty(String key) {
         properties.put(key, "rejected (unsupported syntax or behavior)");
+    }
+
+    void ignoredProperty(String key) {
+        properties.put(key, "ignored (unknown property)");
     }
 
     void source(String path, String status) {

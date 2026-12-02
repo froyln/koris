@@ -511,6 +511,15 @@ final class WorldUniforms {
         if (loc >= 0) GL20.glUniform1i(loc, v);
     }
 
+    int atlasWidth() { return atlasWidth; }
+    int atlasHeight() { return atlasHeight; }
+    float centerDepthSmooth() { return centerDepthSmooth; }
+    float fogStart() { return fogStart; }
+    float fogEnd() { return fogEnd; }
+    float fogDensity() { return fogDensity; }
+    int fogShape() { return 0; }
+    int hideGUI() { return 0; }
+
     private static void set2i(int[] l, Input i, int x, int y) {
         int loc = l[i.ordinal()];
         if (loc >= 0) GL20.glUniform2i(loc, x, y);

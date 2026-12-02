@@ -235,6 +235,14 @@ public final class ShaderExpression {
         addInput("isSpectator", ExprType.BOOL, UpdateFrequency.PER_FRAME, false);
         addInput("pi", ExprType.FLOAT, UpdateFrequency.PER_TICK, false);
         addInput("PI", ExprType.FLOAT, UpdateFrequency.PER_TICK, false);
+        addInput("atlasSize", ExprType.VEC2, UpdateFrequency.PER_FRAME, false);
+        addInput("centerDepthSmooth", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("fogStart", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("fogEnd", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("fogDensity", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
+        addInput("fogShape", ExprType.INT, UpdateFrequency.PER_FRAME, false);
+        addInput("hideGUI", ExprType.INT, UpdateFrequency.PER_FRAME, false);
+        addInput("playerMood", ExprType.FLOAT, UpdateFrequency.PER_FRAME, false);
     }
 
     private static void addInput(String name, ExprType type, UpdateFrequency freq, boolean glsl) {

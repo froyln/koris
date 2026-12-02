@@ -22,10 +22,10 @@ public final class CustomUniforms {
     private static final Pattern IMAGE_KEY = Pattern.compile("image\\.([A-Za-z0-9_]+)");
     private static final Pattern BUFFER_OBJECT_KEY = Pattern.compile("bufferObject\\.([0-9]+)");
     private static final Pattern INDIRECT_KEY = Pattern.compile("indirect\\.([A-Za-z0-9_]+)");
-    private static final Pattern ALPHA_TEST_KEY = Pattern.compile("alphaTest\\.([A-Za-z0-9_]+)");
-    private static final Pattern BLEND_BUFFER_KEY = Pattern.compile("blend\\.([A-Za-z0-9_]+)\\.colortex([0-9]{1,2})");
-    private static final Pattern BLEND_PROGRAM_KEY = Pattern.compile("blend\\.([A-Za-z0-9_]+)");
-    private static final Pattern SCALE_KEY = Pattern.compile("scale\\.((?:setup|begin|prepare|deferred|composite)(?:[1-9][0-9]?)?)");
+    private static final Pattern ALPHA_TEST_KEY = Pattern.compile("alphaTest\\.(?:program\\.)?(?:(world[A-Za-z0-9_-]+)/)?([A-Za-z0-9_]+)");
+    private static final Pattern BLEND_BUFFER_KEY = Pattern.compile("blend\\.(?:program\\.)?(?:(world[A-Za-z0-9_-]+)/)?([A-Za-z0-9_]+)\\.colortex([0-9]{1,2})");
+    private static final Pattern BLEND_PROGRAM_KEY = Pattern.compile("blend\\.(?:program\\.)?(?:(world[A-Za-z0-9_-]+)/)?([A-Za-z0-9_]+)");
+    private static final Pattern SCALE_KEY = Pattern.compile("scale\\.(?:program\\.)?(?:(world[A-Za-z0-9_-]+)/)?((?:setup|begin|prepare|deferred|composite)(?:[1-9][0-9]?)?)");
     private static final Pattern PROGRAM_ENABLED_KEY = Pattern.compile(
             "program\\.(?:(world[A-Za-z0-9_-]+)/)?([A-Za-z_][A-Za-z0-9_]*)\\.+enabled");
 
@@ -323,28 +323,53 @@ public final class CustomUniforms {
 
             Matcher alphaMatch = ALPHA_TEST_KEY.matcher(key);
             if (alphaMatch.matches()) {
-                alphaTests.put(alphaMatch.group(1), AlphaTest.parse(key, value));
+                String dim = alphaMatch.group(1);
+                String stage = alphaMatch.group(2);
+                AlphaTest parsed = AlphaTest.parse(key, value);
+                if (dim == null) {
+                    alphaTests.put(stage, parsed);
+                } else {
+                    alphaTests.put(dim + "/" + stage, parsed);
+                    alphaTests.putIfAbsent(stage, parsed);
+                }
                 continue;
             }
 
             Matcher blendBufMatch = BLEND_BUFFER_KEY.matcher(key);
             if (blendBufMatch.matches()) {
-                int target = Integer.parseInt(blendBufMatch.group(2));
+                String dim = blendBufMatch.group(1);
+                String stage = blendBufMatch.group(2);
+                int target = Integer.parseInt(blendBufMatch.group(3));
                 if (target < 0 || target >= DrawTargets.MAX_TARGETS) {
                     throw new IOException("Unsupported blend target in " + key);
                 }
                 BlendMode mode = BlendMode.parse(key, value);
+                String mapKey = dim == null ? stage : dim + "/" + stage;
                 if (mode.off) {
-                    disabledBlendTargets.computeIfAbsent(blendBufMatch.group(1), k -> new HashSet<>()).add(target);
+                    disabledBlendTargets.computeIfAbsent(mapKey, k -> new HashSet<>()).add(target);
+                    if (dim != null) {
+                        disabledBlendTargets.computeIfAbsent(stage, k -> new HashSet<>()).add(target);
+                    }
                 } else {
-                    bufferBlendModes.computeIfAbsent(blendBufMatch.group(1), k -> new LinkedHashMap<>()).put(target, mode);
+                    bufferBlendModes.computeIfAbsent(mapKey, k -> new LinkedHashMap<>()).put(target, mode);
+                    if (dim != null) {
+                        bufferBlendModes.computeIfAbsent(stage, k -> new LinkedHashMap<>()).putIfAbsent(target, mode);
+                    }
                 }
                 continue;
             }
 
             Matcher blendProgMatch = BLEND_PROGRAM_KEY.matcher(key);
             if (blendProgMatch.matches()) {
-                programBlendModes.put(blendProgMatch.group(1), BlendMode.parse(key, value));
+                String dim = blendProgMatch.group(1);
+                String stage = blendProgMatch.group(2);
+                BlendMode mode = BlendMode.parse(key, value);
+                if (dim == null) {
+                    programBlendModes.put(stage, mode);
+                } else {
+                    programBlendModes.put(dim + "/" + stage, mode);
+                    programBlendModes.putIfAbsent(stage, mode);
+                }
                 continue;
             }
 
@@ -352,13 +377,27 @@ public final class CustomUniforms {
             if (key.startsWith("flip.") || key.startsWith("size.buffer.") || scaleMatch.matches()) {
                 targetProperties.put(key, value);
                 if (scaleMatch.matches()) {
+                    String dim = scaleMatch.group(1);
+                    String stage = scaleMatch.group(2);
                     try {
                         String[] parts = value.split("\\s+");
-                        programScales.put(scaleMatch.group(1), Float.parseFloat(parts[0]));
+                        float s = Float.parseFloat(parts[0]);
+                        if (dim == null) {
+                            programScales.put(stage, s);
+                        } else {
+                            programScales.put(dim + "/" + stage, s);
+                            programScales.putIfAbsent(stage, s);
+                        }
                         if (parts.length >= 3) {
-                            programViewportOffsets.put(scaleMatch.group(1), new float[] {
+                            float[] off = new float[] {
                                     Float.parseFloat(parts[1]), Float.parseFloat(parts[2])
-                            });
+                            };
+                            if (dim == null) {
+                                programViewportOffsets.put(stage, off);
+                            } else {
+                                programViewportOffsets.put(dim + "/" + stage, off);
+                                programViewportOffsets.putIfAbsent(stage, off);
+                            }
                         }
                     } catch (NumberFormatException e) {
                         throw new IOException("Invalid scale for " + key + ": " + value, e);
@@ -367,8 +406,9 @@ public final class CustomUniforms {
                 continue;
             }
 
-            diagnostics.rejectedProperty(key);
-            throw diagnostics.reject("Unsupported shader property: " + key);
+            // Like Iris and OptiFine, ignore unrecognized shaders.properties keys with a diagnostic
+            // instead of aborting the whole shader pack.
+            diagnostics.ignoredProperty(key);
         }
 
         this.expressionGraph = ShaderExpression.resolveAll(rawExprs);
