@@ -262,6 +262,18 @@ final class PackPrograms {
                 envUsed |= sp.camera.environment.used;
             }
         }
+        for (List<ComputePass> list : Arrays.asList(setupCompute, beginCompute, prepareCompute, shadowCompCompute, deferredCompute, compositeCompute)) {
+            for (ComputePass cp : list) {
+                opShadow |= cp.samplers.needsShadowTex1;
+                colShadow0 |= cp.samplers.needsShadowColor0;
+                colShadow1 |= cp.samplers.needsShadowColor1;
+                needDepth0 |= cp.samplers.needsDepth0;
+                needDepth1 |= cp.samplers.needsDepth1;
+                needNoHandDepth |= requiresNoHandDepth(cp.samplers);
+                camUsed |= cp.camera.used;
+                envUsed |= cp.camera.environment.used;
+            }
+        }
         for (ScreenPass sp : shadowComp) {
             for (int target : sp.outputs) {
                 if (target == 0) colShadow0 = true;
@@ -288,6 +300,11 @@ final class PackPrograms {
                         }
                     }
                 }
+            }
+        }
+        for (List<ComputePass> list : Arrays.asList(setupCompute, beginCompute, prepareCompute, shadowCompCompute, deferredCompute, compositeCompute)) {
+            for (ComputePass cp : list) {
+                maxShadowColor = Math.max(maxShadowColor, cp.samplers.maxShadowColorCount);
             }
         }
         maxShadowColor = Math.max(maxShadowColor, finalScreen.samplers.maxShadowColorCount);
@@ -473,6 +490,13 @@ final class PackPrograms {
                     needsSpecular |= sp.samplers.needsSpecular;
                 }
             }
+            for (List<ComputePass> list : Arrays.asList(setupCompute, beginCompute, prepareCompute, shadowCompCompute, deferredCompute, compositeCompute)) {
+                for (ComputePass cp : list) {
+                    needsNoise |= cp.samplers.needsNoise;
+                    needsNormals |= cp.samplers.needsNormals;
+                    needsSpecular |= cp.samplers.needsSpecular;
+                }
+            }
             if (needsNoise && noiseHandle == 0) {
                 noiseHandle = createNoiseTexture(shadowSettings.noiseTextureResolution, ownedTextures);
             }
@@ -508,7 +532,9 @@ final class PackPrograms {
             }
 
             PassPlan passPlan = PassPlan.build(set, systemDefines);
-            colors = createColorTargets(set, tmpFinal, setup, begin, prepare, deferred, composite, directGeom, systemDefines, pack);
+            colors = createColorTargets(set, tmpFinal, setup, begin, prepare, deferred, composite, directGeom,
+                    Arrays.asList(setupCompute, beginCompute, prepareCompute, shadowCompCompute, deferredCompute, compositeCompute),
+                    systemDefines, pack);
             return new PackPrograms(finalPass, directGeom, resolvedGeom, shadow, shadowSamplers,
                     setup, begin, prepare, shadowComp, deferred, composite,
                     setupCompute, beginCompute, prepareCompute, shadowCompCompute, deferredCompute, compositeCompute,
@@ -1143,7 +1169,9 @@ final class PackPrograms {
                                                    List<ScreenPass> setup, List<ScreenPass> begin,
                                                    List<ScreenPass> prepare, List<ScreenPass> deferred,
                                                    List<ScreenPass> composite,
-                                                   Map<ProgramId, GeometryPass> geom, Map<String, String> systemDefines, FinalPack pack) {
+                                                   Map<ProgramId, GeometryPass> geom,
+                                                   List<List<ComputePass>> computeLists,
+                                                   Map<String, String> systemDefines, FinalPack pack) {
         int[] formats = new int[ColorTargets.COUNT];
         formats[0] = GL11.GL_RGBA8;
         boolean[] retained = new boolean[ColorTargets.COUNT];
@@ -1158,6 +1186,15 @@ final class PackPrograms {
         composite.forEach(pass -> markScreenTargets(pass, formats));
         for (GeometryPass gp : geom.values()) {
             markGeometryTargets(gp, formats);
+        }
+        for (List<ComputePass> list : computeLists) {
+            for (ComputePass cp : list) {
+                for (SamplerBinding b : cp.samplers.bindings) {
+                    if (b.kind == SamplerKind.COLORTEX && b.index >= 0 && b.index < formats.length && formats[b.index] == 0) {
+                        formats[b.index] = GL11.GL_RGBA8;
+                    }
+                }
+            }
         }
 
         for (String frag : set.allActiveFragmentSources()) {
