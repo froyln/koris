@@ -623,9 +623,15 @@ public final class ShaderPreprocessor {
 
         List<TextEdit> edits = new ArrayList<>();
         int insertPos = 0;
-        Matcher header = Pattern.compile("(?m)^\\s*#\\s*(?:version|extension)\\b[^\\r\\n]*(?:\\r?\\n|$)").matcher(source);
-        while (header.find()) {
+        Matcher header = Pattern.compile("(?m)^\\s*#\\s*version\\b[^\\r\\n]*(?:\\r?\\n|$)").matcher(source);
+        if (header.find()) {
             insertPos = header.end();
+        }
+        // Advance only past contiguous leading #extension / blank lines immediately following #version
+        // (never jump over mid-file #extension lines inside #ifdefs).
+        Matcher leadingExt = Pattern.compile("\\G(?:[ \\t]*#\\s*extension\\b[^\\r\\n]*(?:\\r?\\n|$)|[ \\t]*\\r?\\n)+").matcher(source);
+        if (leadingExt.find(insertPos)) {
+            insertPos = leadingExt.end();
         }
         edits.add(new TextEdit(insertPos, insertPos, helper));
         for (int idx = 0; idx < declRanges.size(); idx++) {
