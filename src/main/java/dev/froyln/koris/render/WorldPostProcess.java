@@ -1144,6 +1144,11 @@ public final class WorldPostProcess {
                 active(client) ? programs.geometry(ProgramId.BASIC) : null, false, false, draw);
     }
 
+    public static void drawWorldBorder(Minecraft client, Runnable draw) {
+        drawVanillaGeometry(client, ProgramId.TEXTURED,
+                active(client) ? programs.geometry(ProgramId.TEXTURED) : null, false, false, draw);
+    }
+
     public static void drawSky(Minecraft client, boolean textured, Runnable draw) {
         ProgramId requested = textured ? ProgramId.SKY_TEXTURED : ProgramId.SKY_BASIC;
         drawVanillaGeometry(client, requested,

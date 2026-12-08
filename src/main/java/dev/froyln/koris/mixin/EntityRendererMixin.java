@@ -153,6 +153,13 @@ abstract class EntityRendererMixin {
     }
 
     @Redirect(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;renderWorldBorder(Lnet/minecraft/entity/Entity;F)V"),
+            require = 1)
+    private void koris$drawWorldBorder(RenderGlobal renderer, Entity entity, float partialTicks) {
+        WorldPostProcess.drawWorldBorder(Minecraft.getMinecraft(), () -> renderer.renderWorldBorder(entity, partialTicks));
+    }
+
+    @Redirect(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/RenderGlobal;renderBlockLayer(Lnet/minecraft/util/BlockRenderLayer;DILnet/minecraft/entity/Entity;)I"),
             require = 1)
     private int koris$drawTerrain(RenderGlobal renderer, BlockRenderLayer layer, double partialTicks,
