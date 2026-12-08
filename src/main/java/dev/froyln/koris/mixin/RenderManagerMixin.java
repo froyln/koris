@@ -23,7 +23,7 @@ abstract class RenderManagerMixin {
         Minecraft client = Minecraft.getMinecraft();
         Runnable draw = () -> manager.renderEntity(entity, x, y, z, yaw, partialTicks, hideDebugBox);
         if (entity instanceof EntityLightningBolt && !this.renderOutlines) {
-            WorldPostProcess.drawLightning(client, draw);
+            WorldPostProcess.drawLightning(client, entity, draw);
         } else {
             WorldPostProcess.drawEntity(client, entity, this.renderOutlines, partialTicks, draw);
         }
@@ -37,7 +37,7 @@ abstract class RenderManagerMixin {
         Minecraft client = Minecraft.getMinecraft();
         Runnable draw = () -> renderer.renderMultipass(entity, x, y, z, yaw, partialTicks);
         if (entity instanceof EntityLightningBolt && !this.renderOutlines) {
-            WorldPostProcess.drawLightning(client, draw);
+            WorldPostProcess.drawLightning(client, entity, draw);
         } else {
             WorldPostProcess.drawEntity(client, entity, this.renderOutlines, partialTicks, draw);
         }

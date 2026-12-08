@@ -994,10 +994,18 @@ public final class WorldPostProcess {
                 false, false, draw);
     }
 
-    public static void drawLightning(Minecraft client, Runnable draw) {
-        drawVanillaGeometry(client, ProgramId.LIGHTNING,
-                renderingWorldEntities && active(client) ? programs.geometry(ProgramId.LIGHTNING) : null,
-                false, false, draw);
+    public static void drawLightning(Minecraft client, Entity entity, Runnable draw) {
+        int prevEntityId = currentEntityId;
+        if (programs != null && entity != null) {
+            currentEntityId = programs.entityAliases.resolve(entity);
+        }
+        try {
+            drawVanillaGeometry(client, ProgramId.LIGHTNING,
+                    renderingWorldEntities && active(client) ? programs.geometry(ProgramId.LIGHTNING) : null,
+                    false, false, draw);
+        } finally {
+            currentEntityId = prevEntityId;
+        }
     }
 
     public static void drawWeather(Minecraft client, Runnable draw) {
