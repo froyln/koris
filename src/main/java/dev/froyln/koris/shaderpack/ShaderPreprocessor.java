@@ -399,70 +399,76 @@ public final class ShaderPreprocessor {
      * triggers C1101 (ambiguous float vs double overload). Promote the paired integer literal to float.
      */
     private static String fixMixedClampBounds(String line) {
-        int searchFrom = 0;
-        StringBuilder out = null;
-        int copied = 0;
-        while (true) {
-            int pos = line.indexOf("clamp(", searchFrom);
-            if (pos < 0) {
-                break;
-            }
-            if (pos > 0 && Character.isJavaIdentifierPart(line.charAt(pos - 1))) {
-                searchFrom = pos + 6;
-                continue;
-            }
-            int open = pos + 5;
-            int depth = 1;
-            int comma1 = -1;
-            int comma2 = -1;
-            int extraComma = -1;
-            int close = -1;
-            for (int i = open + 1; i < line.length(); i++) {
-                char c = line.charAt(i);
-                if (c == '(') {
-                    depth++;
-                } else if (c == ')') {
-                    depth--;
-                    if (depth == 0) {
-                        close = i;
-                        break;
-                    }
-                } else if (c == ',' && depth == 1) {
-                    if (comma1 < 0) {
-                        comma1 = i;
-                    } else if (comma2 < 0) {
-                        comma2 = i;
-                    } else {
-                        extraComma = i;
+        String current = line;
+        for (int pass = 0; pass < 16; pass++) {
+            int searchFrom = 0;
+            StringBuilder out = null;
+            int copied = 0;
+            while (true) {
+                int pos = current.indexOf("clamp(", searchFrom);
+                if (pos < 0) {
+                    break;
+                }
+                if (pos > 0 && Character.isJavaIdentifierPart(current.charAt(pos - 1))) {
+                    searchFrom = pos + 6;
+                    continue;
+                }
+                int open = pos + 5;
+                int depth = 1;
+                int comma1 = -1;
+                int comma2 = -1;
+                int extraComma = -1;
+                int close = -1;
+                for (int i = open + 1; i < current.length(); i++) {
+                    char c = current.charAt(i);
+                    if (c == '(') {
+                        depth++;
+                    } else if (c == ')') {
+                        depth--;
+                        if (depth == 0) {
+                            close = i;
+                            break;
+                        }
+                    } else if (c == ',' && depth == 1) {
+                        if (comma1 < 0) {
+                            comma1 = i;
+                        } else if (comma2 < 0) {
+                            comma2 = i;
+                        } else {
+                            extraComma = i;
+                        }
                     }
                 }
-            }
-            if (close < 0 || comma1 < 0 || comma2 < 0 || extraComma >= 0) {
-                searchFrom = open + 1;
-                continue;
-            }
-            String a2 = line.substring(comma1 + 1, comma2).trim();
-            String a3 = line.substring(comma2 + 1, close).trim();
-            boolean a2Int = BARE_INT_LIT.matcher(a2).matches();
-            boolean a3Int = BARE_INT_LIT.matcher(a3).matches();
-            boolean a2Float = FLOAT_LIT.matcher(a2).matches();
-            boolean a3Float = FLOAT_LIT.matcher(a3).matches();
-            if ((a2Int && a3Float) || (a2Float && a3Int)) {
-                if (out == null) {
-                    out = new StringBuilder(line.length() + 8);
+                if (close < 0 || comma1 < 0 || comma2 < 0 || extraComma >= 0) {
+                    searchFrom = open + 1;
+                    continue;
                 }
-                out.append(line, copied, comma1 + 1);
-                out.append(' ').append(a2Int ? a2 + ".0" : a2);
-                out.append(", ").append(a3Int ? a3 + ".0" : a3);
-                copied = close;
+                String a2 = current.substring(comma1 + 1, comma2).trim();
+                String a3 = current.substring(comma2 + 1, close).trim();
+                boolean a2Int = BARE_INT_LIT.matcher(a2).matches();
+                boolean a3Int = BARE_INT_LIT.matcher(a3).matches();
+                boolean a2Float = FLOAT_LIT.matcher(a2).matches();
+                boolean a3Float = FLOAT_LIT.matcher(a3).matches();
+                if ((a2Int && a3Float) || (a2Float && a3Int)) {
+                    if (out == null) {
+                        out = new StringBuilder(current.length() + 8);
+                    }
+                    out.append(current, copied, comma1 + 1);
+                    out.append(' ').append(a2Int ? a2 + ".0" : a2);
+                    out.append(", ").append(a3Int ? a3 + ".0" : a3);
+                    copied = close;
+                    searchFrom = close + 1;
+                } else {
+                    searchFrom = open + 1;
+                }
             }
-            searchFrom = open + 1;
+            if (out == null) {
+                return current;
+            }
+            out.append(current, copied, current.length());
+            current = out.toString();
         }
-        if (out == null) {
-            return line;
-        }
-        out.append(line, copied, line.length());
-        return out.toString();
+        return current;
     }
 
     private static SourceMap.Origin originAt(SourceMap map, int line1Based) {
