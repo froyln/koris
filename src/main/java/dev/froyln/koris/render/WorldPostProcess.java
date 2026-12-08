@@ -1471,11 +1471,39 @@ public final class WorldPostProcess {
         }
     }
 
+    private static void dispatchSingleCompute(Minecraft client, ComputePass cp) {
+        if (cp == null || programs == null) {
+            return;
+        }
+        int w = width > 0 ? width : client.displayWidth;
+        int h = height > 0 ? height : client.displayHeight;
+        cp.dispatch(client, programs, w, h, sceneDepth, opaqueDepth);
+    }
+
+    private static int stagePassIndex(String name) {
+        if (name == null || name.isEmpty()) {
+            return 0;
+        }
+        int end = name.indexOf('_');
+        String base = end >= 0 ? name.substring(0, end) : name;
+        int i = base.length();
+        while (i > 0 && Character.isDigit(base.charAt(i - 1))) {
+            i--;
+        }
+        if (i == base.length()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(base.substring(i));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     public static void renderDeferred(Minecraft client) {
         if (active(client) && (hasScreenPasses(PassPlan.Phase.DEFERRED, programs.deferred)
                 || !programs.deferredCompute.isEmpty()
                 || programs.needsSceneDepth || programs.needsOpaqueDepth)) {
-            dispatchComputeList(client, programs.deferredCompute);
             renderScreenPasses(client, true);
         }
     }
@@ -1645,15 +1673,22 @@ public final class WorldPostProcess {
                 programs.colors.copyWorld(world, true);
                 programs.colors.plan.preFlip(deferred ? "deferred" : "composite");
             }
-            if (!deferred && !programs.compositeCompute.isEmpty()) {
-                dispatchComputeList(client, programs.compositeCompute);
-            }
+            List<ComputePass> stageComputes = deferred ? programs.deferredCompute : programs.compositeCompute;
+            int computeCursor = 0;
             for (PackPrograms.ScreenPass pass : deferred ? programs.deferred : programs.composite) {
+                int passIdx = stagePassIndex(pass.name);
+                while (computeCursor < stageComputes.size()
+                        && stagePassIndex(stageComputes.get(computeCursor).name) <= passIdx) {
+                    dispatchSingleCompute(client, stageComputes.get(computeCursor++));
+                }
                 long passStart = traceEnabled ? System.nanoTime() : 0L;
                 drawScreenPass(client, pass, drawFramebuffer, world);
                 if (traceEnabled) {
                     recordTraceEvent(listPhase, pass.name, pass.name, System.nanoTime() - passStart);
                 }
+            }
+            while (computeCursor < stageComputes.size()) {
+                dispatchSingleCompute(client, stageComputes.get(computeCursor++));
             }
             if (deferred && programs.colors != null) programs.colors.copyWorld(world, false);
             if (!deferred) {
