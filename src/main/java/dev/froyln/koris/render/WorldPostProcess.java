@@ -717,6 +717,9 @@ public final class WorldPostProcess {
             return;
         }
         if (frameCameraCaptured) {
+            if (!early && programs.camera != null) {
+                programs.camera.refreshPostFog(client, partialTicks);
+            }
             return;
         }
         frameCameraCaptured = true;

@@ -135,6 +135,12 @@ final class CameraUniforms {
         captured = true;
     }
 
+    void refreshPostFog(Minecraft client, float partialTicks) {
+        if (environment != null) {
+            environment.refreshPostFog(client, partialTicks);
+        }
+    }
+
     void updateCenterDepth(float rawDepth, float halflife) {
         if (environment != null) {
             environment.updateCenterDepth(rawDepth, frameTime, halflife);

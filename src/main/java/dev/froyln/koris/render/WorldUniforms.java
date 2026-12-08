@@ -511,6 +511,31 @@ final class WorldUniforms {
         if (loc >= 0) GL20.glUniform1i(loc, v);
     }
 
+    void refreshPostFog(Minecraft client, float partialTicks) {
+        if (client == null || client.world == null) {
+            return;
+        }
+        Entity camera = client.getRenderViewEntity();
+        if (camera == null) {
+            camera = client.player;
+        }
+        if (camera != null) {
+            Material material = ActiveRenderInfo.getBlockStateAtEntityViewpoint(client.world, camera, partialTicks)
+                    .getMaterial();
+            eyeMaterial = material == Material.WATER ? 1 : material == Material.LAVA ? 2 : 0;
+        }
+        fogMode = GL11.glGetInteger(GL11.GL_FOG_MODE);
+        fog.clear();
+        GL11.glGetFloat(GL11.GL_FOG_COLOR, fog);
+        if (fog.get(0) == 0.0f && fog.get(1) == 0.0f && fog.get(2) == 0.0f) {
+            fog.clear();
+            GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, fog);
+        }
+        fogStart = GL11.glGetFloat(GL11.GL_FOG_START);
+        fogEnd = GL11.glGetFloat(GL11.GL_FOG_END);
+        fogDensity = GL11.glGetFloat(GL11.GL_FOG_DENSITY);
+    }
+
     int atlasWidth() { return atlasWidth; }
     int atlasHeight() { return atlasHeight; }
     float centerDepthSmooth() { return centerDepthSmooth; }
