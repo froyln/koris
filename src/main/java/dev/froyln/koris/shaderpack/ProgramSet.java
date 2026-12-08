@@ -205,7 +205,30 @@ public final class ProgramSet {
                         && tokens.get(nameIdx).kind == ShaderPreprocessor.GlslToken.Kind.IDENT) {
                     String type = tokens.get(typeIdx).text;
                     if (type.startsWith("sampler") || type.startsWith("isampler") || type.startsWith("usampler")) {
-                        out.add(tokens.get(nameIdx).text);
+                        int cur = nameIdx;
+                        while (cur < tokens.size()) {
+                            ShaderPreprocessor.GlslToken nt = tokens.get(cur);
+                            if (nt.kind == ShaderPreprocessor.GlslToken.Kind.IDENT) {
+                                out.add(nt.text);
+                            }
+                            int next = ShaderPreprocessor.nextCode(tokens, cur + 1);
+                            while (next < tokens.size() && tokens.get(next).kind == ShaderPreprocessor.GlslToken.Kind.PUNCT
+                                    && "[".equals(tokens.get(next).text)) {
+                                // Skip optional array bounds like [2]
+                                next = ShaderPreprocessor.nextCode(tokens, next + 1);
+                                while (next < tokens.size() && !(tokens.get(next).kind == ShaderPreprocessor.GlslToken.Kind.PUNCT
+                                        && "]".equals(tokens.get(next).text))) {
+                                    next = ShaderPreprocessor.nextCode(tokens, next + 1);
+                                }
+                                next = ShaderPreprocessor.nextCode(tokens, next + 1);
+                            }
+                            if (next < tokens.size() && tokens.get(next).kind == ShaderPreprocessor.GlslToken.Kind.PUNCT
+                                    && ",".equals(tokens.get(next).text)) {
+                                cur = ShaderPreprocessor.nextCode(tokens, next + 1);
+                                continue;
+                            }
+                            break;
+                        }
                     }
                 }
             }
