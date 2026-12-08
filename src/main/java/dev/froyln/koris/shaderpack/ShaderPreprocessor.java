@@ -175,12 +175,15 @@ public final class ShaderPreprocessor {
                 i++;
                 continue;
             }
-            // Splice continuations for preprocessor directive lines.
+            // Splice continuations for preprocessor directive lines only (so '#' directives
+            // inside \-continued property values aren't swallowed).
             StringBuilder logical = new StringBuilder(raw);
-            while (logical.length() > 0 && logical.charAt(logical.length() - 1) == '\\' && i + 1 < rawLines.length) {
-                logical.setLength(logical.length() - 1);
-                i++;
-                logical.append(rawLines[i]);
+            if (isDirectiveLineStart(raw, inBlockComment)) {
+                while (logical.length() > 0 && logical.charAt(logical.length() - 1) == '\\' && i + 1 < rawLines.length) {
+                    logical.setLength(logical.length() - 1);
+                    i++;
+                    logical.append(rawLines[i]);
+                }
             }
             i++;
             ScannedLine scanned = scanLine(logical.toString(), inBlockComment);
