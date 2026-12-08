@@ -538,10 +538,18 @@ public final class ShaderPreprocessor {
         };
         String rewritten = src;
         for (String[] pair : attrMap) {
-            Pattern decl = Pattern.compile("(?m)^\\s*(?:layout\\s*\\([^)]*\\)\\s*)?(?:in|attribute)\\s+(?:vec[234]|ivec2)\\s+" + pair[0] + "\\s*;");
-            if (decl.matcher(rewritten).find()) {
+            Pattern decl = Pattern.compile("(?m)^\\s*(?:layout\\s*\\([^)]*\\)\\s*)?(?:in|attribute)\\s+(vec[234]|ivec2)\\s+" + pair[0] + "\\s*;");
+            Matcher dm = decl.matcher(rewritten);
+            if (dm.find()) {
+                String declaredType = dm.group(1);
+                String expr = pair[1];
+                if ("vaUV2".equals(pair[0]) && "vec2".equals(declaredType)) {
+                    expr = "(gl_MultiTexCoord1.xy)";
+                } else if ("vaUV1".equals(pair[0]) && "vec2".equals(declaredType)) {
+                    expr = "(vec2(0.0, 10.0))";
+                }
                 rewritten = decl.matcher(rewritten).replaceAll("");
-                defines.append("#define ").append(pair[0]).append(' ').append(pair[1]).append('\n');
+                defines.append("#define ").append(pair[0]).append(' ').append(expr).append('\n');
             }
         }
         for (String[] pair : unifMap) {
@@ -554,10 +562,14 @@ public final class ShaderPreprocessor {
         if (defines.length() == 0) {
             return input;
         }
-        // Insert defines after #version line if present, else at top.
-        Matcher ver = Pattern.compile("(?m)^\\s*#\\s*version\\b[^\\r\\n]*\\r?\\n").matcher(rewritten);
-        if (ver.find()) {
-            rewritten = rewritten.substring(0, ver.end()) + defines + rewritten.substring(ver.end());
+        // Insert defines after #version and #extension lines if present, else at top.
+        int insertPos = 0;
+        Matcher ver = Pattern.compile("(?m)^\\s*#\\s*(?:version|extension)\\b[^\\r\\n]*\\r?\\n").matcher(rewritten);
+        while (ver.find()) {
+            insertPos = ver.end();
+        }
+        if (insertPos > 0) {
+            rewritten = rewritten.substring(0, insertPos) + defines + rewritten.substring(insertPos);
         } else {
             rewritten = defines + rewritten;
         }
