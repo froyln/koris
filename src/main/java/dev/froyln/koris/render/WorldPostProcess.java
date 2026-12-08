@@ -1499,8 +1499,10 @@ public final class WorldPostProcess {
             prepare(client.getFramebuffer().framebufferWidth, client.getFramebuffer().framebufferHeight);
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             if (sceneDepth != 0) copyDepth(draw, sceneDepth);
-            if (opaque && opaqueDepth != 0) copyDepth(draw, opaqueDepth);
-            if (!opaque && noHandDepth != 0) copyDepth(draw, noHandDepth);
+            if (opaque) {
+                if (opaqueDepth != 0) copyDepth(draw, opaqueDepth);
+                if (noHandDepth != 0) copyDepth(draw, noHandDepth);
+            }
         } finally {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
