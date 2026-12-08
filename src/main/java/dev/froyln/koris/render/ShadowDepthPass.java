@@ -279,7 +279,7 @@ public final class ShadowDepthPass {
                     float sx = (float) (x - Math.floor(x / snap) * snap);
                     float sy = (float) (y - Math.floor(y / snap) * snap);
                     float sz = (float) (z - Math.floor(z / snap) * snap);
-                    GL11.glTranslatef(-sx, -sy, -sz);
+                    GL11.glTranslatef(sx, sy, sz);
                 }
                 CameraUniforms.captureMatrix(GL11.GL_PROJECTION_MATRIX, PROJECTION, PROJECTION_INVERSE, MATRIX, INVERSE);
                 CameraUniforms.captureMatrix(GL11.GL_MODELVIEW_MATRIX, MODEL_VIEW, MODEL_VIEW_INVERSE, MATRIX, INVERSE);
