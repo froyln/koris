@@ -1243,16 +1243,10 @@ public final class WorldPostProcess {
             if (pass.samplers.needsShadowTex1) {
                 previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
             }
+            boolean switchedOffParentMrt = false;
             if (auxiliary) {
                 try {
                     programs.colors.bindOutputs(pass.outputs, client.getFramebuffer(), true);
-                    if (blendChangeMask != 0) {
-                        for (int index = 0; index < pass.outputs.length; index++) {
-                            if ((blendChangeMask & (1 << index)) != 0) {
-                                GL30.glDisablei(GL11.GL_BLEND, index);
-                            }
-                        }
-                    }
                 } catch (IllegalStateException e) {
                     LogManager.getLogger("Koris").warn("Koris terrain targets disabled for {}", activePack, e);
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
@@ -1260,6 +1254,9 @@ public final class WorldPostProcess {
                     shutdown();
                     return draw.getAsInt();
                 }
+            } else if (parentGeometry != null && parentGeometry.auxiliary) {
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, client.getFramebuffer().framebufferObject);
+                switchedOffParentMrt = true;
             }
             if (pass.blendMode != null) {
                 if (pass.blendMode.off) {
@@ -1268,6 +1265,13 @@ public final class WorldPostProcess {
                     GL11.glEnable(GL11.GL_BLEND);
                     GL14.glBlendFuncSeparate(pass.blendMode.srcRgb, pass.blendMode.dstRgb,
                             pass.blendMode.srcAlpha, pass.blendMode.dstAlpha);
+                }
+            }
+            if (auxiliary && blendChangeMask != 0) {
+                for (int index = 0; index < pass.outputs.length; index++) {
+                    if ((blendChangeMask & (1 << index)) != 0) {
+                        GL30.glDisablei(GL11.GL_BLEND, index);
+                    }
                 }
             }
             if (!pass.slotBlendModes.isEmpty()) {
@@ -1352,6 +1356,12 @@ public final class WorldPostProcess {
                     } else {
                         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
                     }
+                } else {
+                    GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+                }
+            } else if (switchedOffParentMrt) {
+                if (programs != null && parentGeometry != null && parentGeometry.auxiliary) {
+                    programs.colors.bindOutputs(parentGeometry.outputs, client.getFramebuffer(), true);
                 } else {
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
                 }
