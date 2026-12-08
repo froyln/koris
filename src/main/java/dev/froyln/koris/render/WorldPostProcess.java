@@ -1451,7 +1451,7 @@ public final class WorldPostProcess {
     }
 
     public static void captureAfterTranslucent(Minecraft client) {
-        if (!active(client) || sceneDepth == 0 || client.gameSettings.anaglyph
+        if (!active(client) || client.gameSettings.anaglyph
                 || !OpenGlHelper.isFramebufferEnabled()) {
             return;
         }
@@ -1463,7 +1463,9 @@ public final class WorldPostProcess {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT);
         try {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
-            copyDepth(previousDraw, sceneDepth);
+            if (sceneDepth != 0) {
+                copyDepth(previousDraw, sceneDepth);
+            }
             if (programs != null && programs.camera != null && width > 0 && height > 0) {
                 GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousDraw);
                 CENTER_DEPTH_BUF.clear();
