@@ -11,7 +11,7 @@ public final class ShadowSettings {
     private static final Pattern NOISE_RESOLUTION = Pattern.compile("\\bconst\\s+int\\s+noiseTextureResolution\\s*=\\s*([^;]+);");
     private static final Pattern DISTANCE = Pattern.compile("\\bconst\\s+float\\s+shadowDistance\\s*=\\s*([^;]+);");
     private static final Pattern SUN_PATH = Pattern.compile("\\bconst\\s+float\\s+sunPathRotation\\s*=\\s*([^;]+);");
-    private static final Pattern HARDWARE_FILTER = Pattern.compile("\\bconst\\s+bool\\s+shadowHardwareFiltering[01]?\\s*=\\s*(true|false)\\s*;");
+    private static final Pattern HARDWARE_FILTER = Pattern.compile("\\bconst\\s+bool\\s+shadowHardwareFiltering([01]?)\\s*=\\s*(true|false)\\s*;");
     private static final Pattern WETNESS_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+wetnessHalflife\\s*=\\s*([^;]+);");
     private static final Pattern DRYNESS_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+drynessHalflife\\s*=\\s*([^;]+);");
     private static final Pattern CENTER_DEPTH_HALFLIFE = Pattern.compile("\\bconst\\s+float\\s+centerDepthHalflife\\s*=\\s*([^;]+);");
@@ -90,7 +90,8 @@ public final class ShadowSettings {
         int resolution = 0;
         float distance = 0;
         Float sunPath = null;
-        boolean hardwareFiltering = false;
+        boolean hardwareFiltering0 = false;
+        boolean hardwareFiltering1 = false;
         float wetnessHalflife = 300.0f;
         float drynessHalflife = 300.0f;
         float intervalSize = 2.0f;
@@ -105,7 +106,7 @@ public final class ShadowSettings {
             if (source == null) {
                 continue;
             }
-            String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines);
+            String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines, true);
             String code = preprocessed.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", " ");
             Matcher paths = SUN_PATH.matcher(code);
             while (paths.find()) {
@@ -144,14 +145,23 @@ public final class ShadowSettings {
                 } catch (NumberFormatException e) {
                     throw new IllegalStateException("Expected a numeric shadowDistance", e);
                 }
-                if (!(next > 0 && next <= 512) || distance != 0 && distance != next) {
+                if (!(next > 0 && next <= 2048) || distance != 0 && distance != next) {
                     throw new IllegalStateException("Invalid or conflicting shadowDistance: " + literal);
                 }
                 distance = next;
             }
             Matcher hw = HARDWARE_FILTER.matcher(code);
             while (hw.find()) {
-                hardwareFiltering = hw.group(1).equals("true");
+                String slot = hw.group(1);
+                boolean val = hw.group(2).equals("true");
+                if (slot.isEmpty()) {
+                    hardwareFiltering0 = val;
+                    hardwareFiltering1 = val;
+                } else if (slot.equals("0")) {
+                    hardwareFiltering0 = val;
+                } else {
+                    hardwareFiltering1 = val;
+                }
             }
             Matcher wet = WETNESS_HALFLIFE.matcher(code);
             while (wet.find()) {
@@ -252,7 +262,7 @@ public final class ShadowSettings {
         return new ShadowSettings(resolution == 0 ? DEFAULT.resolution : resolution,
                 distance == 0 ? DEFAULT.distance : distance,
                 sunPath == null ? 0 : sunPath,
-                hardwareFiltering, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
+                hardwareFiltering0, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
                 centerDepthHalflife, eyeBrightnessHalflife, noiseTextureResolution,
                 shadowColorClear, shadowColorClearColor, shadowColorFormat);
     }
