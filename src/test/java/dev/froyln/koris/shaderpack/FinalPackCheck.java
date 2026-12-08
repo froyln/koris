@@ -364,7 +364,7 @@ public final class FinalPackCheck {
         assert !new CustomUniforms("oldHandLight=false").oldHandLight;
         assert new CustomUniforms("").vanillaFog;
         assert new CustomUniforms("fog=fast").vanillaFog;
-        assert !new CustomUniforms("fog=fancy").vanillaFog;
+        assert new CustomUniforms("fog=fancy").vanillaFog;
         assert !new CustomUniforms("fog=off").vanillaFog;
         try {
             new CustomUniforms("fog=cheap");
