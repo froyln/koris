@@ -22,11 +22,29 @@ public final class EntityAliases {
             return;
         }
         String active = ShaderPreprocessor.preprocessProperties(text, defines);
-        for (String raw : active.split("\\R")) {
-            String line = raw.trim();
-            if (line.isEmpty() || line.startsWith("#")) {
+        String[] rawLines = active.split("\\R");
+        for (int idx = 0; idx < rawLines.length; idx++) {
+            String trimmed = rawLines[idx].trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) {
                 continue;
             }
+            StringBuilder logical = new StringBuilder(trimmed);
+            while (logical.length() > 0 && logical.charAt(logical.length() - 1) == '\\' && idx + 1 < rawLines.length) {
+                logical.setLength(logical.length() - 1);
+                String next = "";
+                while (idx + 1 < rawLines.length) {
+                    idx++;
+                    String cand = rawLines[idx].trim();
+                    if (!cand.isEmpty() && !cand.startsWith("#") && !cand.startsWith("!")) {
+                        next = cand;
+                        break;
+                    }
+                }
+                if (!next.isEmpty()) {
+                    logical.append(' ').append(next);
+                }
+            }
+            String line = logical.toString().trim();
             Matcher match = RULE.matcher(line);
             if (!match.matches()) {
                 continue;
@@ -37,6 +55,7 @@ public final class EntityAliases {
             }
             int id = Integer.parseInt(match.group(1));
             for (String token : rhs.split("\\s+")) {
+                if (token.isEmpty()) continue;
                 String key = token.contains(":") ? token : "minecraft:" + token;
                 ids.putIfAbsent(key, id);
             }
