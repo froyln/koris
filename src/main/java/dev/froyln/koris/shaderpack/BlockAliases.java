@@ -43,10 +43,18 @@ public final class BlockAliases {
             StringBuilder logical = new StringBuilder(rawLines[idx].trim());
             while (logical.length() > 0 && logical.charAt(logical.length() - 1) == '\\' && idx + 1 < rawLines.length) {
                 logical.setLength(logical.length() - 1);
-                do {
+                String next = "";
+                while (idx + 1 < rawLines.length) {
                     idx++;
-                } while (idx + 1 < rawLines.length && rawLines[idx].trim().isEmpty());
-                logical.append(' ').append(rawLines[idx].trim());
+                    String cand = rawLines[idx].trim();
+                    if (!cand.isEmpty() && !cand.startsWith("#") && !cand.startsWith("!")) {
+                        next = cand;
+                        break;
+                    }
+                }
+                if (!next.isEmpty()) {
+                    logical.append(' ').append(next);
+                }
             }
             String line = logical.toString().trim();
             Matcher condition = CONDITION.matcher(line);
