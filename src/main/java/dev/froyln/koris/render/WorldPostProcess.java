@@ -409,8 +409,15 @@ public final class WorldPostProcess {
     }
 
     public static BlockRenderLayer resolveVanillaBlockLayer(Block block) {
+        return resolveVanillaBlockLayer(null, block);
+    }
+
+    public static BlockRenderLayer resolveVanillaBlockLayer(IBlockState state, Block block) {
         if (programs != null && !dimensionPaused && programs.layerOverrides != null && !programs.layerOverrides.isEmpty()) {
-            BlockRenderLayer override = programs.layerOverrides.get(block.getDefaultState());
+            BlockRenderLayer override = state != null ? programs.layerOverrides.get(state) : null;
+            if (override == null) {
+                override = programs.layerOverrides.get(block.getDefaultState());
+            }
             if (override != null) {
                 return override;
             }
