@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.client.renderer.Tessellator;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(RenderGlobal.class)
 abstract class RenderGlobalMixin {
+    @Shadow private int starGLCallList;
+    @Shadow private VertexBuffer starVBO;
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GlStateManager;rotate(FFFF)V", ordinal = 4), require = 1)
     private void koris$rotateCelestialPath(float partialTicks, int pass, CallbackInfo callback) {
@@ -43,7 +46,8 @@ abstract class RenderGlobalMixin {
             require = 1)
     private void koris$drawSkyList(int list) {
         Minecraft client = Minecraft.getMinecraft();
-        if (!WorldPostProcess.showSky(client)) {
+        boolean isStars = list == this.starGLCallList;
+        if (isStars ? !WorldPostProcess.showStars(client) : !WorldPostProcess.showSky(client)) {
             return;
         }
         WorldPostProcess.drawSky(client, false, () -> GlStateManager.callList(list));
@@ -54,10 +58,25 @@ abstract class RenderGlobalMixin {
             require = 1)
     private void koris$drawSkyBuffer(VertexBuffer buffer, int mode) {
         Minecraft client = Minecraft.getMinecraft();
-        if (!WorldPostProcess.showSky(client)) {
+        boolean isStars = buffer == this.starVBO;
+        if (isStars ? !WorldPostProcess.showStars(client) : !WorldPostProcess.showSky(client)) {
             return;
         }
         WorldPostProcess.drawSky(client, false, () -> buffer.drawArrays(mode));
+    }
+
+    @Redirect(method = "renderSkyEnd()V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"),
+            require = 1)
+    private void koris$drawEndSky(Tessellator tessellator) {
+        Minecraft client = Minecraft.getMinecraft();
+        if (!WorldPostProcess.showSky(client)) {
+            BufferBuilder buffer = tessellator.getBuffer();
+            buffer.finishDrawing();
+            buffer.reset();
+            return;
+        }
+        WorldPostProcess.drawSky(client, true, tessellator::draw);
     }
 
     @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
