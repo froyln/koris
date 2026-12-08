@@ -57,6 +57,8 @@ final class PackPrograms {
 
     private static final Pattern COLOR_SETTING = Pattern.compile(
             "(colortex[0-9]{1,2}|gcolor|gdepth|gnormal|composite|gaux[1-4])(Clear|Format|MipmapEnabled|Nearest)\\s*=\\s*([A-Za-z0-9_]+)\\s*;");
+    private static final Pattern COMMENT_FORMAT_SETTING = Pattern.compile(
+            "\\b(colortex[0-9]{1,2}|gcolor|gdepth|gnormal|composite|gaux[1-4])Format\\s*:\\s*([A-Za-z0-9_]+)");
 
     private static ImageResources compilingImages;
 
@@ -1263,8 +1265,61 @@ final class PackPrograms {
         readColorSettings(shader, formats, retained, mipmapped, new boolean[formats.length]);
     }
 
+    private static String stripLineComments(String shader) {
+        if (!shader.contains("//")) {
+            return shader;
+        }
+        StringBuilder out = new StringBuilder(shader.length());
+        int i = 0;
+        int len = shader.length();
+        while (i < len) {
+            char c = shader.charAt(i);
+            if (c == '/' && i + 1 < len && shader.charAt(i + 1) == '*') {
+                int end = shader.indexOf("*/", i + 2);
+                int stop = end < 0 ? len : end + 2;
+                out.append(shader, i, stop);
+                i = stop;
+            } else if (c == '/' && i + 1 < len && shader.charAt(i + 1) == '/') {
+                int nl = shader.indexOf('\n', i + 2);
+                if (nl < 0) {
+                    break;
+                }
+                out.append('\n');
+                i = nl + 1;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
     static void readColorSettings(String shader, int[] formats, boolean[] retained, boolean[] mipmapped, boolean[] nearest) {
-        Matcher matcher = COLOR_SETTING.matcher(shader);
+        String uncommented = stripLineComments(shader);
+        // Also scan OptiFine /* colortexNFormat:RGBA16F */ block-comment format directives.
+        int i = 0;
+        int len = uncommented.length();
+        while (i < len) {
+            int start = uncommented.indexOf("/*", i);
+            if (start < 0) {
+                break;
+            }
+            int end = uncommented.indexOf("*/", start + 2);
+            int bodyEnd = end < 0 ? len : end;
+            Matcher cm = COMMENT_FORMAT_SETTING.matcher(uncommented.substring(start + 2, bodyEnd));
+            while (cm.find()) {
+                int target = colortexIndex(cm.group(1));
+                if (target < 0 || target >= formats.length || formats[target] == 0) {
+                    continue;
+                }
+                int parsed = ColorTargets.parseFormat(cm.group(2));
+                if (parsed != 0) {
+                    formats[target] = parsed;
+                }
+            }
+            i = end < 0 ? len : end + 2;
+        }
+        Matcher matcher = COLOR_SETTING.matcher(uncommented);
         while (matcher.find()) {
             int target = colortexIndex(matcher.group(1));
             if (target < 0 || target >= formats.length) throw new IllegalStateException("Target setting out of range: " + matcher.group(1));
@@ -1293,7 +1348,7 @@ final class PackPrograms {
 
     static int mipmapMask(String shader) {
         int mask = 0;
-        Matcher matcher = COLOR_SETTING.matcher(shader);
+        Matcher matcher = COLOR_SETTING.matcher(stripLineComments(shader));
         while (matcher.find()) if (matcher.group(2).equals("MipmapEnabled")) {
             int target = colortexIndex(matcher.group(1));
             if (target < 0 || target >= ColorTargets.COUNT) throw new IllegalStateException("Mipmap target out of range");
