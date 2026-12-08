@@ -730,12 +730,12 @@ public final class WorldPostProcess {
         }
         if (programs.camera != null) {
             programs.camera.capture(client, partialTicks, programs.shadowSettings, programs.itemAliases);
-            if (programs.images != null && !programs.images.isEmpty()) {
-                programs.images.ensureAllocated(client.displayWidth, client.displayHeight);
-                programs.images.clearFrame();
-            }
         }
         Framebuffer world = client.getFramebuffer();
+        if (programs.images != null && !programs.images.isEmpty()) {
+            programs.images.ensureAllocated(world.framebufferWidth, world.framebufferHeight);
+            programs.images.clearFrame();
+        }
         int curDim = currentDimensionId(client);
         boolean worldChanged = client.world != colorWorld || curDim != colorDimension;
         if (worldChanged) {

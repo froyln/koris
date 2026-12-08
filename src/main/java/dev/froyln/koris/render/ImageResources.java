@@ -298,6 +298,8 @@ public final class ImageResources {
                 e.curHeight = h;
                 e.curDepth = d;
                 e.glTarget = d > 1 ? GL12.GL_TEXTURE_3D : GL11.GL_TEXTURE_2D;
+                int bindingQuery = e.glTarget == GL12.GL_TEXTURE_3D ? GL12.GL_TEXTURE_BINDING_3D : GL11.GL_TEXTURE_BINDING_2D;
+                int prevTex = GL11.glGetInteger(bindingQuery);
                 GL11.glBindTexture(e.glTarget, e.handle);
                 GL11.glTexParameteri(e.glTarget, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
                 GL11.glTexParameteri(e.glTarget, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
@@ -311,7 +313,7 @@ public final class ImageResources {
                     GL11.glTexImage2D(e.glTarget, 0, e.spec.internalFormat, w, h, 0,
                             e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
                 }
-                GL11.glBindTexture(e.glTarget, 0);
+                GL11.glBindTexture(e.glTarget, prevTex);
             }
         }
     }
@@ -329,26 +331,32 @@ public final class ImageResources {
         if (ordered.isEmpty()) {
             return;
         }
-        boolean hasClearTex = org.lwjgl.opengl.GLContext.getCapabilities().GL_ARB_clear_texture
-                || org.lwjgl.opengl.GLContext.getCapabilities().OpenGL44;
+        boolean hasGl44 = org.lwjgl.opengl.GLContext.getCapabilities().OpenGL44;
+        boolean hasArbClear = org.lwjgl.opengl.GLContext.getCapabilities().GL_ARB_clear_texture;
         for (Entry e : ordered) {
             if (!e.spec.clear || e.handle == 0) {
                 continue;
             }
-            if (hasClearTex) {
+            if (hasGl44) {
+                org.lwjgl.opengl.GL44.glClearTexImage(e.handle, 0, e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+            } else if (hasArbClear) {
                 org.lwjgl.opengl.ARBClearTexture.glClearTexImage(e.handle, 0, e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
             } else {
+                int bindingQuery = e.glTarget == GL12.GL_TEXTURE_3D ? GL12.GL_TEXTURE_BINDING_3D : GL11.GL_TEXTURE_BINDING_2D;
+                int prevTex = GL11.glGetInteger(bindingQuery);
                 int prevAlign = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
                 GL11.glBindTexture(e.glTarget, e.handle);
+                long byteCount = (long) e.curWidth * e.curHeight * Math.max(1, e.curDepth) * 16L;
+                ByteBuffer zeros = byteCount <= 64L * 1024L * 1024L ? BufferUtils.createByteBuffer((int) byteCount) : null;
                 if (e.glTarget == GL12.GL_TEXTURE_3D) {
                     GL12.glTexImage3D(e.glTarget, 0, e.spec.internalFormat, e.curWidth, e.curHeight, e.curDepth, 0,
-                            e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+                            e.spec.pixelFormat, e.spec.pixelType, zeros);
                 } else {
                     GL11.glTexImage2D(e.glTarget, 0, e.spec.internalFormat, e.curWidth, e.curHeight, 0,
-                            e.spec.pixelFormat, e.spec.pixelType, (ByteBuffer) null);
+                            e.spec.pixelFormat, e.spec.pixelType, zeros);
                 }
-                GL11.glBindTexture(e.glTarget, 0);
+                GL11.glBindTexture(e.glTarget, prevTex);
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, prevAlign);
             }
         }
