@@ -256,9 +256,21 @@ public final class ShadowDepthPass {
                 GL11.glColorMask(true, true, true, true);
                 for (int i = 0; i < colorCount; i++) {
                     if (settings.shadowColorClear[i]) {
-                        CLEAR_COLOR.clear();
-                        CLEAR_COLOR.put(settings.shadowColorClearColor[i]).flip();
-                        GL30.glClearBuffer(GL11.GL_COLOR, i, CLEAR_COLOR);
+                        int intKind = ColorTargets.integerKind(colorFormats[i]);
+                        float[] cc = settings.shadowColorClearColor[i];
+                        if (intKind == 0) {
+                            CLEAR_COLOR.clear();
+                            CLEAR_COLOR.put(cc).flip();
+                            GL30.glClearBuffer(GL11.GL_COLOR, i, CLEAR_COLOR);
+                        } else {
+                            java.nio.IntBuffer ic = BufferUtils.createIntBuffer(4);
+                            ic.put((int) cc[0]).put((int) cc[1]).put((int) cc[2]).put((int) cc[3]).flip();
+                            if (intKind == 1) {
+                                GL30.glClearBuffer(GL11.GL_COLOR, i, ic);
+                            } else {
+                                GL30.glClearBufferu(GL11.GL_COLOR, i, ic);
+                            }
+                        }
                     }
                 }
             }
@@ -333,6 +345,13 @@ public final class ShadowDepthPass {
                         snapshotOpaqueDepth(settings.resolution);
                     }
                     if (programs.shadowTerrain && programs.shadowTranslucent) {
+                        // Entities/block entities bind their own textures and mutate blend/cull/depthMask;
+                        // restore block atlas and clean shadow terrain state before translucent casters.
+                        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, client.getTextureMapBlocks().getGlTextureId());
+                        GL11.glDepthMask(true);
+                        GL11.glDisable(GL11.GL_CULL_FACE);
+                        GL11.glDisable(GL11.GL_BLEND);
                         sections += (Integer) bridge.invoke(null, BlockRenderLayer.TRANSLUCENT, volume, x, y, z);
                     }
                 }
