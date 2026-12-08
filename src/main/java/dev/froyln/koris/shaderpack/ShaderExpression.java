@@ -566,7 +566,7 @@ public final class ShaderExpression {
                     case "-": return Value.ofFloat(af - bf);
                     case "*": return Value.ofFloat(af * bf);
                     case "/": return Value.ofFloat(bf == 0.0 ? 0.0 : af / bf);
-                    case "%": return Value.ofFloat(bf == 0.0 ? 0.0 : af % bf);
+                    case "%": return Value.ofFloat(bf == 0.0 ? 0.0 : af - bf * Math.floor(af / bf));
                     default: throw new AssertionError(op);
                 }
             }
@@ -581,7 +581,7 @@ public final class ShaderExpression {
                     case "-": out[i] = av - bv; break;
                     case "*": out[i] = av * bv; break;
                     case "/": out[i] = bv == 0.0 ? 0.0 : av / bv; break;
-                    case "%": out[i] = bv == 0.0 ? 0.0 : av % bv; break;
+                    case "%": out[i] = bv == 0.0 ? 0.0 : av - bv * Math.floor(av / bv); break;
                     default: throw new AssertionError(op);
                 }
             }
