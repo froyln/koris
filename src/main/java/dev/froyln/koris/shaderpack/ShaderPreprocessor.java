@@ -605,8 +605,8 @@ public final class ShaderPreprocessor {
 
         List<TextEdit> edits = new ArrayList<>();
         int insertPos = 0;
-        Matcher header = Pattern.compile("(?m)^\\s*#\\s*version\\b[^\\r\\n]*(?:\\r?\\n|$)").matcher(source);
-        if (header.find()) {
+        Matcher header = Pattern.compile("(?m)^\\s*#\\s*(?:version|extension)\\b[^\\r\\n]*(?:\\r?\\n|$)").matcher(source);
+        while (header.find()) {
             insertPos = header.end();
         }
         edits.add(new TextEdit(insertPos, insertPos, helper));
