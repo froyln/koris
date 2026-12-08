@@ -562,14 +562,11 @@ public final class ShaderPreprocessor {
         if (defines.length() == 0) {
             return input;
         }
-        // Insert defines after #version and #extension lines if present, else at top.
-        int insertPos = 0;
-        Matcher ver = Pattern.compile("(?m)^\\s*#\\s*(?:version|extension)\\b[^\\r\\n]*\\r?\\n").matcher(rewritten);
-        while (ver.find()) {
-            insertPos = ver.end();
-        }
-        if (insertPos > 0) {
-            rewritten = rewritten.substring(0, insertPos) + defines + rewritten.substring(insertPos);
+        // Insert #define lines right after #version (preprocessor #define is valid before #extension
+        // and must precede any code that references the rewritten identifiers).
+        Matcher ver = Pattern.compile("(?m)^\\s*#\\s*version\\b[^\\r\\n]*\\r?\\n").matcher(rewritten);
+        if (ver.find()) {
+            rewritten = rewritten.substring(0, ver.end()) + defines + rewritten.substring(ver.end());
         } else {
             rewritten = defines + rewritten;
         }
