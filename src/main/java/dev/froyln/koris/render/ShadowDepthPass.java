@@ -677,8 +677,8 @@ public final class ShadowDepthPass {
                     if (pass.samplers.needsShadowTex1) previousCompare1 = setDepthCompareMode(1, !raw1);
                 }
                 GL13.glActiveTexture(GL13.GL_TEXTURE0);
-                int color0 = programs.colors != null && programs.colors.texture(0) != 0
-                        ? programs.colors.texture(0)
+                int color0 = programs.colors != null && programs.colors.read(0, false) != 0
+                        ? programs.colors.read(0, false)
                         : (client != null && client.getFramebuffer() != null ? client.getFramebuffer().framebufferTexture : 0);
                 if (color0 != 0) {
                     GL11.glBindTexture(GL11.GL_TEXTURE_2D, color0);
@@ -686,12 +686,8 @@ public final class ShadowDepthPass {
                 for (PackPrograms.SamplerBinding b : pass.samplers.bindings) {
                     GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
                     GL11.glBindTexture(b.glTarget(), programs.resolveSamplerHandle(b, client, 0, 0));
-                    if (hwSamplers) {
-                        if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0 || b.kind == PackPrograms.SamplerKind.SHADOWTEX1) {
-                            bindHardwareSampler(b.unit, false, programs.shadowSettings.hardwareFiltering);
-                        } else if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW) {
-                            bindHardwareSampler(b.unit, true, programs.shadowSettings.hardwareFiltering);
-                        }
+                    if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
+                        bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
                     }
                 }
                 GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -707,10 +703,8 @@ public final class ShadowDepthPass {
             } finally {
                 if (hwSamplers) {
                     for (PackPrograms.SamplerBinding b : pass.samplers.bindings) {
-                        if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0
-                                || b.kind == PackPrograms.SamplerKind.SHADOWTEX1
-                                || b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW
-                                || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW) {
+                        if (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0
+                                || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1) {
                             unbindHardwareSampler(b.unit);
                         }
                     }

@@ -117,8 +117,8 @@ final class ComputePass {
         GL20.glUseProgram(handle);
         try {
             // Bind colortex0/gcolor on unit 0 (configureProgramSamplers assigns it to unit 0 without a binding entry).
-            int color0 = programs.colors != null && programs.colors.texture(0) != 0
-                    ? programs.colors.texture(0)
+            int color0 = programs.colors != null && programs.colors.read(0, false) != 0
+                    ? programs.colors.read(0, false)
                     : (client != null && client.getFramebuffer() != null ? client.getFramebuffer().framebufferTexture : 0);
             if (color0 != 0) {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, color0);
@@ -130,14 +130,10 @@ final class ComputePass {
             for (int i = 0; i < bindings.size(); i++) {
                 PackPrograms.SamplerBinding b = bindings.get(i);
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
-                savedTextures[i] = GL11.glGetInteger(b.glBindingQuery());
+                savedTextures[i] = GL11.glGetInteger(WorldPostProcess.textureBindingQuery(b.glTarget()));
                 GL11.glBindTexture(b.glTarget(), programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
-                if (hwSamplers) {
-                    if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0 || b.kind == PackPrograms.SamplerKind.SHADOWTEX1) {
-                        ShadowDepthPass.bindHardwareSampler(b.unit, false, programs.shadowSettings.hardwareFiltering);
-                    } else if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW) {
-                        ShadowDepthPass.bindHardwareSampler(b.unit, true, programs.shadowSettings.hardwareFiltering);
-                    }
+                if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
+                    ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
                 }
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -168,10 +164,8 @@ final class ComputePass {
         } finally {
             for (int i = 0; i < bindings.size(); i++) {
                 PackPrograms.SamplerBinding b = bindings.get(i);
-                if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOWTEX0
-                        || b.kind == PackPrograms.SamplerKind.SHADOWTEX1
-                        || b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW
-                        || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW)) {
+                if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0
+                        || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
                     ShadowDepthPass.unbindHardwareSampler(b.unit);
                 }
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);

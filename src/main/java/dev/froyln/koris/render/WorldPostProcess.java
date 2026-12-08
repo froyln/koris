@@ -1232,6 +1232,7 @@ public final class WorldPostProcess {
         boolean previousCompare0 = true;
         boolean previousCompare1 = true;
         boolean rawShadow1 = pass.samplers.shadowTex1Raw;
+        boolean switchedOffParentMrt = false;
 
         currentGeometry = pass;
         try {
@@ -1258,12 +1259,8 @@ public final class WorldPostProcess {
                     GL11.glBindTexture(target,
                             b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.geometryRead(b.index, pass.outputs)
                                     : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
-                    if (hwSamplers) {
-                        if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0 || b.kind == PackPrograms.SamplerKind.SHADOWTEX1) {
-                            ShadowDepthPass.bindHardwareSampler(b.unit, false, programs.shadowSettings.hardwareFiltering);
-                        } else if (b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW) {
-                            ShadowDepthPass.bindHardwareSampler(b.unit, true, programs.shadowSettings.hardwareFiltering);
-                        }
+                    if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
+                        ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
                     }
                 }
                 GL13.glActiveTexture(savedActiveUnit);
@@ -1276,7 +1273,6 @@ public final class WorldPostProcess {
                     previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
                 }
             }
-            boolean switchedOffParentMrt = false;
             if (auxiliary) {
                 try {
                     programs.colors.bindOutputs(pass.outputs, client.getFramebuffer(), true);
@@ -1417,10 +1413,8 @@ public final class WorldPostProcess {
                 boolean hwSamplersClean = ShadowDepthPass.supportsHardwareSamplers();
                 for (int i = 0; i < bindings.size(); i++) {
                     PackPrograms.SamplerBinding b = bindings.get(i);
-                    if (hwSamplersClean && (b.kind == PackPrograms.SamplerKind.SHADOWTEX0
-                            || b.kind == PackPrograms.SamplerKind.SHADOWTEX1
-                            || b.kind == PackPrograms.SamplerKind.SHADOWTEX0_HW
-                            || b.kind == PackPrograms.SamplerKind.SHADOWTEX1_HW)) {
+                    if (hwSamplersClean && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0
+                            || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
                         ShadowDepthPass.unbindHardwareSampler(b.unit);
                     }
                     GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
@@ -1436,7 +1430,7 @@ public final class WorldPostProcess {
         }
     }
 
-    private static int textureBindingQuery(int glTarget) {
+    static int textureBindingQuery(int glTarget) {
         if (glTarget == org.lwjgl.opengl.GL12.GL_TEXTURE_3D) {
             return org.lwjgl.opengl.GL12.GL_TEXTURE_BINDING_3D;
         }
@@ -1940,6 +1934,7 @@ public final class WorldPostProcess {
         boolean previousCompare0 = true;
         boolean previousCompare1 = true;
         boolean rawShadow1 = pass.samplers.shadowTex1Raw;
+        boolean switchedOffParentMrt = false;
         try {
             if (!useHwSamplers) {
                 if (pass.samplers.needsShadowTex0) {
