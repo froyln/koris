@@ -107,10 +107,7 @@ public final class CustomUniforms {
 
         String gaux1 = removeTrimmed(properties, "texture.gbuffers.gaux1");
         if (gaux1 != null) {
-            if (!gaux1.matches("minecraft:textures/[a-z0-9_/.-]+\\.png")
-                    || gaux1.contains("..") || gaux1.contains("//")) {
-                throw new IOException("texture.gbuffers.gaux1 must name a Minecraft textures/ PNG");
-            }
+            validateTextureSpec("texture.gbuffers.gaux1", gaux1);
             stageTextures.put("gbuffers.gaux1", gaux1);
         }
         gbufferTexture = gaux1;
@@ -143,8 +140,8 @@ public final class CustomUniforms {
         properties.keySet().removeIf(k -> k != null && (k.toString().startsWith("version.") || k.toString().startsWith("coloring.")));
         weather = readToggle(properties, "weather");
         separateAo = properties.containsKey("separateAo") && readToggle(properties, "separateAo");
-        oldLighting = readToggle(properties, "oldLighting");
-        oldHandLight = readToggle(properties, "oldHandLight");
+        oldLighting = readDefaultableToggle(properties, "oldLighting");
+        oldHandLight = readDefaultableToggle(properties, "oldHandLight");
         if (properties.containsKey("dynamicHandLight")) {
             readToggle(properties, "dynamicHandLight");
         }
@@ -197,10 +194,10 @@ public final class CustomUniforms {
         cloudsEnabled = !"off".equals(clouds);
 
         String fog = removeTrimmed(properties, "fog");
-        if (fog != null && !fog.equals("fast") && !fog.equals("fancy") && !fog.equals("off")) {
-            throw new IOException("fog must be fast, fancy or off");
+        if (fog != null && !fog.equals("fast") && !fog.equals("fancy") && !fog.equals("off") && !fog.equals("default")) {
+            throw new IOException("fog must be fast, fancy, off or default");
         }
-        vanillaFog = fog == null || fog.equals("fast");
+        vanillaFog = !"off".equals(fog);
 
         properties.remove("iris.features.optional");
         supportsColorCorrection = properties.containsKey("supportsColorCorrection")
@@ -325,13 +322,7 @@ public final class CustomUniforms {
             if (alphaMatch.matches()) {
                 String dim = alphaMatch.group(1);
                 String stage = alphaMatch.group(2);
-                AlphaTest parsed = AlphaTest.parse(key, value);
-                if (dim == null) {
-                    alphaTests.put(stage, parsed);
-                } else {
-                    alphaTests.put(dim + "/" + stage, parsed);
-                    alphaTests.putIfAbsent(stage, parsed);
-                }
+                alphaTests.put(dim == null ? stage : dim + "/" + stage, AlphaTest.parse(key, value));
                 continue;
             }
 
@@ -347,14 +338,8 @@ public final class CustomUniforms {
                 String mapKey = dim == null ? stage : dim + "/" + stage;
                 if (mode.off) {
                     disabledBlendTargets.computeIfAbsent(mapKey, k -> new HashSet<>()).add(target);
-                    if (dim != null) {
-                        disabledBlendTargets.computeIfAbsent(stage, k -> new HashSet<>()).add(target);
-                    }
                 } else {
                     bufferBlendModes.computeIfAbsent(mapKey, k -> new LinkedHashMap<>()).put(target, mode);
-                    if (dim != null) {
-                        bufferBlendModes.computeIfAbsent(stage, k -> new LinkedHashMap<>()).putIfAbsent(target, mode);
-                    }
                 }
                 continue;
             }
@@ -363,13 +348,7 @@ public final class CustomUniforms {
             if (blendProgMatch.matches()) {
                 String dim = blendProgMatch.group(1);
                 String stage = blendProgMatch.group(2);
-                BlendMode mode = BlendMode.parse(key, value);
-                if (dim == null) {
-                    programBlendModes.put(stage, mode);
-                } else {
-                    programBlendModes.put(dim + "/" + stage, mode);
-                    programBlendModes.putIfAbsent(stage, mode);
-                }
+                programBlendModes.put(dim == null ? stage : dim + "/" + stage, BlendMode.parse(key, value));
                 continue;
             }
 
@@ -379,25 +358,14 @@ public final class CustomUniforms {
                 if (scaleMatch.matches()) {
                     String dim = scaleMatch.group(1);
                     String stage = scaleMatch.group(2);
+                    String mapKey = dim == null ? stage : dim + "/" + stage;
                     try {
                         String[] parts = value.split("\\s+");
-                        float s = Float.parseFloat(parts[0]);
-                        if (dim == null) {
-                            programScales.put(stage, s);
-                        } else {
-                            programScales.put(dim + "/" + stage, s);
-                            programScales.putIfAbsent(stage, s);
-                        }
+                        programScales.put(mapKey, Float.parseFloat(parts[0]));
                         if (parts.length >= 3) {
-                            float[] off = new float[] {
+                            programViewportOffsets.put(mapKey, new float[] {
                                     Float.parseFloat(parts[1]), Float.parseFloat(parts[2])
-                            };
-                            if (dim == null) {
-                                programViewportOffsets.put(stage, off);
-                            } else {
-                                programViewportOffsets.put(dim + "/" + stage, off);
-                                programViewportOffsets.putIfAbsent(stage, off);
-                            }
+                            });
                         }
                     } catch (NumberFormatException e) {
                         throw new IOException("Invalid scale for " + key + ": " + value, e);
@@ -455,6 +423,36 @@ public final class CustomUniforms {
             return true;
         }
         return !value.equalsIgnoreCase("false") && !value.equalsIgnoreCase("off") && !value.equals("0");
+    }
+
+    private static boolean readDefaultableToggle(Properties properties, String key) throws IOException {
+        String value = removeTrimmed(properties, key);
+        if (value != null && !value.equals("true") && !value.equals("false") && !value.equals("default")) {
+            throw new IOException(key + " must be true, false, or default");
+        }
+        return !"false".equals(value);
+    }
+
+    static <T> Map<String, T> resolveForDimension(Map<String, T> raw, String dimPrefix) {
+        if (raw.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, T> out = new LinkedHashMap<>();
+        // Unscoped entries first as defaults.
+        for (Map.Entry<String, T> e : raw.entrySet()) {
+            if (!e.getKey().contains("/")) {
+                out.put(e.getKey(), e.getValue());
+            }
+        }
+        // Active dimension-scoped entries override unscoped defaults without leaking into other dimensions.
+        if (dimPrefix != null && !dimPrefix.isEmpty()) {
+            for (Map.Entry<String, T> e : raw.entrySet()) {
+                if (e.getKey().startsWith(dimPrefix)) {
+                    out.put(e.getKey().substring(dimPrefix.length()), e.getValue());
+                }
+            }
+        }
+        return Collections.unmodifiableMap(out);
     }
 
     private static boolean readToggle(Properties properties, String key) throws IOException {

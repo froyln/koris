@@ -454,9 +454,9 @@ public final class FinalPack {
             loadedStageTextures.put(entry.getKey(), loadPackTexture(reader, entry.getValue(), rawRemaining));
         }
         stageTextures = Collections.unmodifiableMap(loadedStageTextures);
-        alphaTests = uniforms.alphaTests();
-        disabledBlendTargets = uniforms.disabledBlendTargets();
-        programScales = uniforms.programScales();
+        alphaTests = CustomUniforms.resolveForDimension(uniforms.alphaTests(), dimPrefix);
+        disabledBlendTargets = CustomUniforms.resolveForDimension(uniforms.disabledBlendTargets(), dimPrefix);
+        programScales = CustomUniforms.resolveForDimension(uniforms.programScales(), dimPrefix);
         targetProperties = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(uniforms.targetProperties));
         cpuUniformTypes = uniforms.allUniformTypes();
         cpuUniformEvaluator = uniforms.expressionGraph().ordered.isEmpty() ? null : uniforms.createFullEvaluator();
@@ -491,9 +491,9 @@ public final class FinalPack {
         frustumCulling = uniforms.frustumCulling;
         occlusionCulling = uniforms.occlusionCulling;
         supportsColorCorrection = uniforms.supportsColorCorrection;
-        programBlendModes = uniforms.programBlendModes();
-        bufferBlendModes = uniforms.bufferBlendModes();
-        programViewportOffsets = uniforms.programViewportOffsets();
+        programBlendModes = CustomUniforms.resolveForDimension(uniforms.programBlendModes(), dimPrefix);
+        bufferBlendModes = CustomUniforms.resolveForDimension(uniforms.bufferBlendModes(), dimPrefix);
+        programViewportOffsets = CustomUniforms.resolveForDimension(uniforms.programViewportOffsets(), dimPrefix);
         imageSpecs = uniforms.imageSpecs();
         ssboSpecs = uniforms.ssboSpecs();
         indirectDispatches = uniforms.indirectDispatches();
@@ -812,7 +812,9 @@ public final class FinalPack {
             SourceMap.MappedSource appliedF = fragment;
             maps.put(name + ".vsh", appliedV.sourceMap);
             maps.put(name + ".fsh", appliedF.sourceMap);
-            Float scale = uniforms.programScales().get(name);
+            Float scale = !dimPrefix.isEmpty() && uniforms.programScales().containsKey(dimPrefix + name)
+                    ? uniforms.programScales().get(dimPrefix + name)
+                    : uniforms.programScales().get(name);
             sources.add(new ProgramSet.ProgramSource(name, null, arrayId, index,
                     appliedV.source, appliedF.source, appliedV.sourceMap, appliedF.sourceMap,
                     scale == null ? 1.0f : scale, false));
