@@ -137,18 +137,26 @@ public final class ShadowDepthPass {
             if (gl33) {
                 org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_MIN_FILTER, filter);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_MAG_FILTER, filter);
+                org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL14.GL_TEXTURE_COMPARE_MODE, GL14.GL_COMPARE_R_TO_TEXTURE);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL14.GL_TEXTURE_COMPARE_FUNC, GL11.GL_LEQUAL);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_MIN_FILTER, filter);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_MAG_FILTER, filter);
+                org.lwjgl.opengl.GL33.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                org.lwjgl.opengl.GL33.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
                 org.lwjgl.opengl.GL33.glSamplerParameteri(rawSampler, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
             } else {
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_MIN_FILTER, filter);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_MAG_FILTER, filter);
+                org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL14.GL_TEXTURE_COMPARE_MODE, GL14.GL_COMPARE_R_TO_TEXTURE);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(compareSampler, GL14.GL_TEXTURE_COMPARE_FUNC, GL11.GL_LEQUAL);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_MIN_FILTER, filter);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_MAG_FILTER, filter);
+                org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(rawSampler, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
                 org.lwjgl.opengl.ARBSamplerObjects.glSamplerParameteri(rawSampler, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
             }
         }
