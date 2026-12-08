@@ -83,10 +83,21 @@ final class TargetPlan {
 
     void finish(String name, int[] outputs) {
         Map<Integer, Boolean> settings = flips.get(name);
+        int flippedMask = 0;
         for (int target : outputs) {
-            if (target >= 0 && (settings == null || !Boolean.FALSE.equals(settings.get(target)))) alternate[target] = !alternate[target];
+            if (target >= 0 && (settings == null || !Boolean.FALSE.equals(settings.get(target)))) {
+                alternate[target] = !alternate[target];
+                flippedMask |= (1 << target);
+            }
         }
-        if (settings != null) settings.forEach((target, flip) -> { if (flip) alternate[target] = !alternate[target]; });
+        if (settings != null) {
+            final int alreadyFlipped = flippedMask;
+            settings.forEach((target, flip) -> {
+                if (flip && (alreadyFlipped & (1 << target)) == 0) {
+                    alternate[target] = !alternate[target];
+                }
+            });
+        }
     }
 
     static void validateOutputs(int[] outputs, int slots) {

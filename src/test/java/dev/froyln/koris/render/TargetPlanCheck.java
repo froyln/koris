@@ -33,14 +33,14 @@ public final class TargetPlanCheck {
         assert plan.alternate(0) && plan.alternate(3);
         TargetPlan writtenTrue = new TargetPlan(Collections.singletonMap("flip.composite.colortex4", "true"));
         writtenTrue.finish("composite", new int[] {4});
-        assert !writtenTrue.alternate(4);
+        assert writtenTrue.alternate(4);
         Map<String, String> preAndWritten = new LinkedHashMap<>();
         preAndWritten.put("flip.composite_pre.colortex4", "true");
         preAndWritten.put("flip.composite.colortex4", "true");
         TargetPlan preWrittenTrue = new TargetPlan(preAndWritten);
         preWrittenTrue.preFlip("composite");
         preWrittenTrue.finish("composite", new int[] {4});
-        assert preWrittenTrue.alternate(4);
+        assert !preWrittenTrue.alternate(4);
         TargetPlan writtenFalse = new TargetPlan(Collections.singletonMap("flip.composite.colortex4", "false"));
         writtenFalse.finish("composite", new int[] {4});
         assert !writtenFalse.alternate(4);
