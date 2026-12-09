@@ -106,11 +106,12 @@ public final class ShadowSettings {
             if (source == null) {
                 continue;
             }
-            String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines, true);
+            String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines);
+            Map<String, String> localDefines = ShaderPreprocessor.collectDefines(preprocessed, systemDefines);
             String code = preprocessed.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", " ");
             Matcher paths = SUN_PATH.matcher(code);
             while (paths.find()) {
-                String literal = paths.group(1).trim();
+                String literal = resolveNumericMacro(paths.group(1).trim(), localDefines);
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -124,7 +125,7 @@ public final class ShadowSettings {
             }
             Matcher sizes = RESOLUTION.matcher(code);
             while (sizes.find()) {
-                String literal = sizes.group(1).trim();
+                String literal = resolveNumericMacro(sizes.group(1).trim(), localDefines);
                 int next;
                 try {
                     next = Integer.parseInt(literal);
@@ -138,7 +139,7 @@ public final class ShadowSettings {
             }
             Matcher distances = DISTANCE.matcher(code);
             while (distances.find()) {
-                String literal = distances.group(1).trim();
+                String literal = resolveNumericMacro(distances.group(1).trim(), localDefines);
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -265,5 +266,17 @@ public final class ShadowSettings {
                 hardwareFiltering0, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
                 centerDepthHalflife, eyeBrightnessHalflife, noiseTextureResolution,
                 shadowColorClear, shadowColorClearColor, shadowColorFormat);
+    }
+
+    private static String resolveNumericMacro(String literal, Map<String, String> defines) {
+        String cur = literal;
+        for (int depth = 0; depth < 8; depth++) {
+            String next = defines.get(cur);
+            if (next == null || next.isEmpty() || next.equals(cur)) {
+                break;
+            }
+            cur = next.trim();
+        }
+        return cur;
     }
 }
