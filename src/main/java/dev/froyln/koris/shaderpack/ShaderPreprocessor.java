@@ -1143,7 +1143,12 @@ public final class ShaderPreprocessor {
             String value = names.group();
             for (int depth = 0; depth < MAX_MACRO_DEPTH; depth++) {
                 MacroDef macro = macros.get(value);
-                if (macro == null || macro.functionLike) break;
+                if (macro == null || macro.functionLike) {
+                    if (depth > 0 && SETTING_IDENTIFIER.matcher(value).matches()) {
+                        names.appendReplacement(result, Matcher.quoteReplacement(value));
+                    }
+                    break;
+                }
                 String next = macro.bodyText.trim();
                 if (next.equals(value) || next.isEmpty()) break;
                 value = next;

@@ -317,6 +317,12 @@ public final class FinalPackCheck {
                 "#define S 128\nconst int noiseTextureResolution = S;\n#undef S\n"
                 + "#define S 512\nconst int shadowMapResolution = S;\n#undef S"));
         assert scoped.noiseTextureResolution == 128 && scoped.resolution == 512;
+        ShadowSettings flags = ShadowSettings.read(Arrays.asList(
+                "#define ON true\n#define OFF false\n#define FORMAT RGBA16F\n"
+                + "const bool shadowHardwareFiltering = ON;\nconst bool shadowcolor1Clear = OFF;\n"
+                + "const int shadowcolor0Format = FORMAT;"));
+        assert flags.hardwareFiltering && !flags.shadowColorClear[1];
+        assert flags.shadowColorFormat[0].equals("RGBA16F");
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"
