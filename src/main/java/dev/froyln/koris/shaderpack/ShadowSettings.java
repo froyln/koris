@@ -106,12 +106,10 @@ public final class ShadowSettings {
             if (source == null) {
                 continue;
             }
-            String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines);
-            Map<String, String> localDefines = ShaderPreprocessor.collectDefines(source, systemDefines);
-            String code = preprocessed.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", " ");
+            String code = ShaderPreprocessor.preprocessSettings(source, systemDefines);
             Matcher paths = SUN_PATH.matcher(code);
             while (paths.find()) {
-                String literal = resolveNumericMacro(paths.group(1).trim(), localDefines);
+                String literal = paths.group(1).trim();
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -125,7 +123,7 @@ public final class ShadowSettings {
             }
             Matcher sizes = RESOLUTION.matcher(code);
             while (sizes.find()) {
-                String literal = resolveNumericMacro(sizes.group(1).trim(), localDefines);
+                String literal = sizes.group(1).trim();
                 int next;
                 try {
                     next = Integer.parseInt(literal);
@@ -139,7 +137,7 @@ public final class ShadowSettings {
             }
             Matcher distances = DISTANCE.matcher(code);
             while (distances.find()) {
-                String literal = resolveNumericMacro(distances.group(1).trim(), localDefines);
+                String literal = distances.group(1).trim();
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -167,7 +165,7 @@ public final class ShadowSettings {
             Matcher wet = WETNESS_HALFLIFE.matcher(code);
             while (wet.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(wet.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(wet.group(1).trim());
                     if (Float.isFinite(val) && val > 0) {
                         wetnessHalflife = val;
                     }
@@ -177,7 +175,7 @@ public final class ShadowSettings {
             Matcher dry = DRYNESS_HALFLIFE.matcher(code);
             while (dry.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(dry.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(dry.group(1).trim());
                     if (Float.isFinite(val) && val > 0) {
                         drynessHalflife = val;
                     }
@@ -187,7 +185,7 @@ public final class ShadowSettings {
             Matcher interval = INTERVAL_SIZE.matcher(code);
             while (interval.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(interval.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(interval.group(1).trim());
                     if (Float.isFinite(val) && val >= 0) {
                         intervalSize = val;
                     }
@@ -197,7 +195,7 @@ public final class ShadowSettings {
             Matcher mul = DISTANCE_RENDER_MUL.matcher(code);
             while (mul.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(mul.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(mul.group(1).trim());
                     if (Float.isFinite(val)) {
                         distanceRenderMul = val;
                     }
@@ -207,7 +205,7 @@ public final class ShadowSettings {
             Matcher cdh = CENTER_DEPTH_HALFLIFE.matcher(code);
             while (cdh.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(cdh.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(cdh.group(1).trim());
                     if (Float.isFinite(val) && val > 0) {
                         centerDepthHalflife = val;
                     }
@@ -217,7 +215,7 @@ public final class ShadowSettings {
             Matcher ebh = EYE_BRIGHTNESS_HALFLIFE.matcher(code);
             while (ebh.find()) {
                 try {
-                    float val = Float.parseFloat(resolveNumericMacro(ebh.group(1).trim(), localDefines));
+                    float val = Float.parseFloat(ebh.group(1).trim());
                     if (Float.isFinite(val) && val > 0) {
                         eyeBrightnessHalflife = val;
                     }
@@ -237,7 +235,7 @@ public final class ShadowSettings {
             Matcher noiseRes = NOISE_RESOLUTION.matcher(code);
             while (noiseRes.find()) {
                 try {
-                    int val = Integer.parseInt(resolveNumericMacro(noiseRes.group(1).trim(), localDefines));
+                    int val = Integer.parseInt(noiseRes.group(1).trim());
                     if (val >= 16 && val <= 2048) {
                         noiseTextureResolution = val;
                     }
@@ -253,7 +251,7 @@ public final class ShadowSettings {
                         float[] dst = new float[4];
                         for (int c = 0; c < 4; c++) {
                             String component = parts[parts.length == 1 ? 0 : c].trim();
-                            dst[c] = Float.parseFloat(resolveNumericMacro(component, localDefines));
+                            dst[c] = Float.parseFloat(component);
                             if (!Float.isFinite(dst[c])) continue clearColors;
                         }
                         shadowColorClearColor[idx] = dst;
@@ -268,17 +266,5 @@ public final class ShadowSettings {
                 hardwareFiltering0, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
                 centerDepthHalflife, eyeBrightnessHalflife, noiseTextureResolution,
                 shadowColorClear, shadowColorClearColor, shadowColorFormat);
-    }
-
-    private static String resolveNumericMacro(String literal, Map<String, String> defines) {
-        String cur = literal;
-        for (int depth = 0; depth < 8; depth++) {
-            String next = defines.get(cur);
-            if (next == null || next.isEmpty() || next.equals(cur)) {
-                break;
-            }
-            cur = next.trim();
-        }
-        return cur;
     }
 }

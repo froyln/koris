@@ -147,19 +147,19 @@ public final class ShaderPreprocessor {
 
     public static Map<String, String> collectDefines(String source, Map<String, String> baseDefines) {
         Map<String, MacroDef> macros = toMacroMap(baseDefines);
-        process(source, macros, false, false, false, false);
+        process(source, macros, false, false, false, BodyMode.RAW);
         return toStringMap(macros);
     }
 
     public static Map<String, String> collectCandidateDefines(String source, Map<String, String> baseDefines) {
         Map<String, MacroDef> macros = toMacroMap(baseDefines);
-        process(source, macros, false, false, true, false);
+        process(source, macros, false, false, true, BodyMode.RAW);
         return toStringMap(macros);
     }
 
     public static String preprocessProperties(String text, Map<String, String> baseDefines) {
         Map<String, MacroDef> macros = toMacroMap(baseDefines);
-        return process(text, macros, true, true, true, false);
+        return process(text, macros, true, true, true, BodyMode.RAW);
     }
 
     public static void validateConditions(String text, String path) throws IOException {
@@ -223,7 +223,7 @@ public final class ShaderPreprocessor {
 
     public static String preprocessGlsl(String source, Map<String, String> baseDefines, boolean expandBodyMacros) {
         Map<String, MacroDef> macros = toMacroMap(baseDefines);
-        return process(source, macros, false, true, false, expandBodyMacros);
+        return process(source, macros, false, true, false, expandBodyMacros ? BodyMode.EXPAND : BodyMode.RAW);
     }
 
     public static String injectSystemDefines(String source, Map<String, String> defines) {
@@ -1125,8 +1125,39 @@ public final class ShaderPreprocessor {
 
     // ---- Core Deterministic Preprocessor Engine ----
 
+    private enum BodyMode { RAW, EXPAND, SETTINGS }
+
+    static String preprocessSettings(String source, Map<String, String> defines) {
+        return process(source, toMacroMap(defines), false, true, false, BodyMode.SETTINGS);
+    }
+
+    private static final Pattern SETTING_IDENTIFIER = Pattern.compile("\\b[A-Za-z_]\\w*\\b");
+    private static final Pattern SETTING_NUMBER = Pattern.compile("[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fF]?");
+
+    // Resolve only simple object macros while their definitions are in scope.
+    // Expanding arbitrary shader bodies here can break multiline function calls.
+    private static String expandSettingLiterals(String line, Map<String, MacroDef> macros) {
+        Matcher names = SETTING_IDENTIFIER.matcher(line);
+        StringBuffer result = new StringBuffer();
+        while (names.find()) {
+            String value = names.group();
+            for (int depth = 0; depth < MAX_MACRO_DEPTH; depth++) {
+                MacroDef macro = macros.get(value);
+                if (macro == null || macro.functionLike) break;
+                String next = macro.bodyText.trim();
+                if (next.equals(value) || next.isEmpty()) break;
+                value = next;
+                if (SETTING_NUMBER.matcher(value).matches()) {
+                    names.appendReplacement(result, Matcher.quoteReplacement(value));
+                    break;
+                }
+            }
+        }
+        return names.appendTail(result).toString();
+    }
+
     private static String process(String text, Map<String, MacroDef> macros, boolean propertiesMode,
-                                  boolean emitOutput, boolean strictConditions, boolean expandBodyMacros) {
+                                  boolean emitOutput, boolean strictConditions, BodyMode mode) {
         String normalized = normalizeText(text);
         StringBuilder out = emitOutput ? new StringBuilder(normalized.length()) : null;
         StringBuilder hoistedVersion = emitOutput && !propertiesMode ? new StringBuilder() : null;
@@ -1222,7 +1253,9 @@ public final class ShaderPreprocessor {
                 }
 
                 if (emitOutput && active) {
-                    if (expandBodyMacros && !propertiesMode) {
+                    if (mode == BodyMode.SETTINGS) {
+                        out.append(expandSettingLiterals(scanned.stripped, macros));
+                    } else if (mode == BodyMode.EXPAND && !propertiesMode) {
                         out.append(expandLinePreservingCommentsAndStrings(logicalRaw, macros));
                     } else {
                         out.append(logicalRaw);

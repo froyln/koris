@@ -313,6 +313,10 @@ public final class FinalPackCheck {
         }
         assert ShadowSettings.read(Arrays.asList("const vec4 shadowcolor0ClearColor = vec4(0.5,);"))
                 .shadowColorClearColor[0][0] == 1.0f;
+        ShadowSettings scoped = ShadowSettings.read(Arrays.asList(
+                "#define S 128\nconst int noiseTextureResolution = S;\n#undef S\n"
+                + "#define S 512\nconst int shadowMapResolution = S;\n#undef S"));
+        assert scoped.noiseTextureResolution == 128 && scoped.resolution == 512;
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"
