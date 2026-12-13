@@ -17,6 +17,9 @@ public final class ExpressionCheck {
         String clamp = new CustomUniforms("uniform.vec2.c = clamp(vec2(0.2, 0.3), 0.0, vec2(1.0, 1.0))")
                 .expressionGraph().ordered.get(0).ast.toGlsl(new HashMap<>());
         assert clamp.contains(", vec2(0.0), vec2(") : clamp;
+        String remainder = new CustomUniforms("uniform.vec2.v = 2.0 % vec2(1.0, 2.0)")
+                .expressionGraph().ordered.get(0).ast.toGlsl(new HashMap<>());
+        assert remainder.startsWith("mod(vec2(2.0), vec2(") : remainder;
         checkPrecedenceNegativeModuloAndShortCircuit();
         checkForwardReferenceTopologicalSortAndCycles();
         checkUnknownSymbolsAndFunctionSignatureValidation();

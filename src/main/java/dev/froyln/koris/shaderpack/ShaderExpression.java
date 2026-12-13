@@ -617,6 +617,9 @@ public final class ShaderExpression {
                 if (type == ExprType.INT) {
                     return "korisPropertyMod(" + ls + ", " + rs + ")";
                 }
+                if (type.isFloatVector() && !left.type.vector) {
+                    ls = type.glslName + "(" + ls + ")";
+                }
                 return "mod(" + ls + ", " + rs + ")";
             }
             return ls + " " + op + " " + rs;
