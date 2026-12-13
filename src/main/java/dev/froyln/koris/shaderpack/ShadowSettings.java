@@ -109,7 +109,7 @@ public final class ShadowSettings {
             String code = ShaderPreprocessor.preprocessSettings(source, systemDefines);
             Matcher paths = SUN_PATH.matcher(code);
             while (paths.find()) {
-                String literal = paths.group(1).trim();
+                String literal = ShaderPreprocessor.unwrapSettingLiteral(paths.group(1).trim());
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -123,7 +123,7 @@ public final class ShadowSettings {
             }
             Matcher sizes = RESOLUTION.matcher(code);
             while (sizes.find()) {
-                String literal = sizes.group(1).trim();
+                String literal = ShaderPreprocessor.unwrapSettingLiteral(sizes.group(1).trim());
                 int next;
                 try {
                     next = Integer.parseInt(literal);
@@ -137,7 +137,7 @@ public final class ShadowSettings {
             }
             Matcher distances = DISTANCE.matcher(code);
             while (distances.find()) {
-                String literal = distances.group(1).trim();
+                String literal = ShaderPreprocessor.unwrapSettingLiteral(distances.group(1).trim());
                 float next;
                 try {
                     next = Float.parseFloat(literal);
@@ -165,7 +165,7 @@ public final class ShadowSettings {
             Matcher wet = WETNESS_HALFLIFE.matcher(code);
             while (wet.find()) {
                 try {
-                    float val = Float.parseFloat(wet.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(wet.group(1).trim()));
                     if (Float.isFinite(val) && val > 0) {
                         wetnessHalflife = val;
                     }
@@ -175,7 +175,7 @@ public final class ShadowSettings {
             Matcher dry = DRYNESS_HALFLIFE.matcher(code);
             while (dry.find()) {
                 try {
-                    float val = Float.parseFloat(dry.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(dry.group(1).trim()));
                     if (Float.isFinite(val) && val > 0) {
                         drynessHalflife = val;
                     }
@@ -185,7 +185,7 @@ public final class ShadowSettings {
             Matcher interval = INTERVAL_SIZE.matcher(code);
             while (interval.find()) {
                 try {
-                    float val = Float.parseFloat(interval.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(interval.group(1).trim()));
                     if (Float.isFinite(val) && val >= 0) {
                         intervalSize = val;
                     }
@@ -195,7 +195,7 @@ public final class ShadowSettings {
             Matcher mul = DISTANCE_RENDER_MUL.matcher(code);
             while (mul.find()) {
                 try {
-                    float val = Float.parseFloat(mul.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(mul.group(1).trim()));
                     if (Float.isFinite(val)) {
                         distanceRenderMul = val;
                     }
@@ -205,7 +205,7 @@ public final class ShadowSettings {
             Matcher cdh = CENTER_DEPTH_HALFLIFE.matcher(code);
             while (cdh.find()) {
                 try {
-                    float val = Float.parseFloat(cdh.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(cdh.group(1).trim()));
                     if (Float.isFinite(val) && val > 0) {
                         centerDepthHalflife = val;
                     }
@@ -215,7 +215,7 @@ public final class ShadowSettings {
             Matcher ebh = EYE_BRIGHTNESS_HALFLIFE.matcher(code);
             while (ebh.find()) {
                 try {
-                    float val = Float.parseFloat(ebh.group(1).trim());
+                    float val = Float.parseFloat(ShaderPreprocessor.unwrapSettingLiteral(ebh.group(1).trim()));
                     if (Float.isFinite(val) && val > 0) {
                         eyeBrightnessHalflife = val;
                     }
@@ -235,7 +235,7 @@ public final class ShadowSettings {
             Matcher noiseRes = NOISE_RESOLUTION.matcher(code);
             while (noiseRes.find()) {
                 try {
-                    int val = Integer.parseInt(noiseRes.group(1).trim());
+                    int val = Integer.parseInt(ShaderPreprocessor.unwrapSettingLiteral(noiseRes.group(1).trim()));
                     if (val >= 16 && val <= 2048) {
                         noiseTextureResolution = val;
                     }

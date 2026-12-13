@@ -1134,6 +1134,18 @@ public final class ShaderPreprocessor {
     private static final Pattern SETTING_IDENTIFIER = Pattern.compile("\\b[A-Za-z_]\\w*\\b");
     private static final Pattern SETTING_NUMBER = Pattern.compile("[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fF]?");
 
+    static String unwrapSettingLiteral(String value) {
+        int start = 0;
+        int end = value.length();
+        while (end - start >= 2 && value.charAt(start) == '(' && value.charAt(end - 1) == ')') {
+            start++;
+            end--;
+            while (start < end && Character.isWhitespace(value.charAt(start))) start++;
+            while (end > start && Character.isWhitespace(value.charAt(end - 1))) end--;
+        }
+        return value.substring(start, end);
+    }
+
     // Resolve only simple object macros while their definitions are in scope.
     // Expanding arbitrary shader bodies here can break multiline function calls.
     private static String expandSettingLiterals(String line, Map<String, MacroDef> macros) {
@@ -1149,7 +1161,7 @@ public final class ShaderPreprocessor {
                     }
                     break;
                 }
-                String next = macro.bodyText.trim();
+                String next = unwrapSettingLiteral(macro.bodyText.trim());
                 if (next.equals(value) || next.isEmpty()) break;
                 value = next;
                 if (SETTING_NUMBER.matcher(value).matches()) {

@@ -323,6 +323,9 @@ public final class FinalPackCheck {
                 + "const int shadowcolor0Format = FORMAT;"));
         assert flags.hardwareFiltering && !flags.shadowColorClear[1];
         assert flags.shadowColorFormat[0].equals("RGBA16F");
+        ShadowSettings grouped = ShadowSettings.read(Arrays.asList(
+                "#define S ( (128) )\nconst int noiseTextureResolution = S;\nconst float sunPathRotation = (-5.0);"));
+        assert grouped.noiseTextureResolution == 128 && grouped.sunPathRotation == -5.0f;
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"
