@@ -52,8 +52,9 @@ public final class ShadowDepthPass {
     private static final int[] colorBack = new int[MAX_SHADOW_COLORS];
     private static final int[] colorBackFormats = new int[MAX_SHADOW_COLORS];
     private static final IntBuffer SHADOW_COMP_BUFFERS = BufferUtils.createIntBuffer(MAX_SHADOW_COLORS);
-    private static int compareSampler;
-    private static int rawSampler;
+    private static final int[] compareSamplers = new int[2];
+    private static final int[] rawSamplers = new int[2];
+    private static boolean opaqueLinear;
     private static boolean disabled;
     private static boolean verified;
     private static boolean renderingShadow;
@@ -123,16 +124,25 @@ public final class ShadowDepthPass {
         return caps.OpenGL33 || caps.GL_ARB_sampler_objects;
     }
 
-    static void bindHardwareSampler(int unit, boolean compare, boolean linear) {
+    static void bindHardwareSampler(PackPrograms.SamplerBinding binding, ShadowSettings settings) {
+        int unit = binding.unit;
+        boolean compare = binding.index != 0;
+        boolean linear = binding.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1
+                ? settings.hardwareFiltering1 : settings.hardwareFiltering;
         if (!supportsHardwareSamplers()) {
             return;
         }
+        int slot = linear ? 1 : 0;
+        int compareSampler = compareSamplers[slot];
+        int rawSampler = rawSamplers[slot];
         if (compareSampler == 0) {
             boolean gl33 = GLContext.getCapabilities().OpenGL33;
             compareSampler = gl33 ? org.lwjgl.opengl.GL33.glGenSamplers()
                     : org.lwjgl.opengl.ARBSamplerObjects.glGenSamplers();
             rawSampler = gl33 ? org.lwjgl.opengl.GL33.glGenSamplers()
                     : org.lwjgl.opengl.ARBSamplerObjects.glGenSamplers();
+            compareSamplers[slot] = compareSampler;
+            rawSamplers[slot] = rawSampler;
             int filter = linear ? GL11.GL_LINEAR : GL11.GL_NEAREST;
             if (gl33) {
                 org.lwjgl.opengl.GL33.glSamplerParameteri(compareSampler, GL11.GL_TEXTURE_MIN_FILTER, filter);
@@ -169,7 +179,7 @@ public final class ShadowDepthPass {
     }
 
     static void unbindHardwareSampler(int unit) {
-        if (!supportsHardwareSamplers() || compareSampler == 0) {
+        if (!supportsHardwareSamplers() || (compareSamplers[0] == 0 && compareSamplers[1] == 0)) {
             return;
         }
         if (GLContext.getCapabilities().OpenGL33) {
@@ -508,9 +518,13 @@ public final class ShadowDepthPass {
             targetLinear = linear;
             LogManager.getLogger("Koris").info("Koris shadow depth target {}x{}", size, size);
         }
+        if (opaqueFramebuffer != 0 && opaqueLinear != settings.hardwareFiltering1) {
+            deleteOpaqueTarget();
+        }
         if (snapshotOpaque && opaqueFramebuffer == 0) {
             opaqueFramebuffer = GL30.glGenFramebuffers();
-            opaqueDepth = allocateDepth(opaqueFramebuffer, size, linear);
+            opaqueDepth = allocateDepth(opaqueFramebuffer, size, settings.hardwareFiltering1);
+            opaqueLinear = settings.hardwareFiltering1;
             LogManager.getLogger("Koris").info("Koris opaque shadow depth target {}x{}", size, size);
         } else if (!snapshotOpaque && opaqueFramebuffer != 0) {
             deleteOpaqueTarget();
@@ -687,7 +701,7 @@ public final class ShadowDepthPass {
                     GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);
                     GL11.glBindTexture(b.glTarget(), programs.resolveSamplerHandle(b, client, 0, 0));
                     if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
-                        bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
+                        bindHardwareSampler(b, programs.shadowSettings);
                     }
                 }
                 GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -732,7 +746,10 @@ public final class ShadowDepthPass {
     }
 
     public static void shutdown() {
-        if (compareSampler != 0) {
+        for (int slot = 0; slot < compareSamplers.length; slot++) {
+            int compareSampler = compareSamplers[slot];
+            int rawSampler = rawSamplers[slot];
+            if (compareSampler == 0) continue;
             if (GLContext.getCapabilities().OpenGL33) {
                 org.lwjgl.opengl.GL33.glDeleteSamplers(compareSampler);
                 org.lwjgl.opengl.GL33.glDeleteSamplers(rawSampler);
@@ -740,8 +757,8 @@ public final class ShadowDepthPass {
                 org.lwjgl.opengl.ARBSamplerObjects.glDeleteSamplers(compareSampler);
                 org.lwjgl.opengl.ARBSamplerObjects.glDeleteSamplers(rawSampler);
             }
-            compareSampler = 0;
-            rawSampler = 0;
+            compareSamplers[slot] = 0;
+            rawSamplers[slot] = 0;
         }
         if (shadowCompFramebuffer != 0) {
             GL30.glDeleteFramebuffers(shadowCompFramebuffer);

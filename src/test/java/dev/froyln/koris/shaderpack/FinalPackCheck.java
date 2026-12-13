@@ -326,6 +326,11 @@ public final class FinalPackCheck {
         ShadowSettings grouped = ShadowSettings.read(Arrays.asList(
                 "#define S ( (128) )\nconst int noiseTextureResolution = S;\nconst float sunPathRotation = (-5.0);"));
         assert grouped.noiseTextureResolution == 128 && grouped.sunPathRotation == -5.0f;
+        ShadowSettings filters = ShadowSettings.read(Arrays.asList(
+                "const bool shadowHardwareFiltering = true;\nconst bool shadowHardwareFiltering0 = false;"));
+        assert !filters.hardwareFiltering && filters.hardwareFiltering1;
+        ShadowSettings opaqueOnly = ShadowSettings.read(Arrays.asList("const bool shadowHardwareFiltering1 = true;"));
+        assert !opaqueOnly.hardwareFiltering && opaqueOnly.hardwareFiltering1;
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"

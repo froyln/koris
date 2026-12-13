@@ -133,7 +133,7 @@ final class ComputePass {
                 savedTextures[i] = GL11.glGetInteger(WorldPostProcess.textureBindingQuery(b.glTarget()));
                 GL11.glBindTexture(b.glTarget(), programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
                 if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
-                    ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
+                    ShadowDepthPass.bindHardwareSampler(b, programs.shadowSettings);
                 }
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);

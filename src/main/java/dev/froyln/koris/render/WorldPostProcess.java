@@ -1260,7 +1260,7 @@ public final class WorldPostProcess {
                             b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.geometryRead(b.index, pass.outputs)
                                     : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
                     if (hwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
-                        ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
+                        ShadowDepthPass.bindHardwareSampler(b, programs.shadowSettings);
                     }
                 }
                 GL13.glActiveTexture(savedActiveUnit);
@@ -1957,7 +1957,7 @@ public final class WorldPostProcess {
                 GL11.glBindTexture(b.glTarget(),
                         b.kind == PackPrograms.SamplerKind.COLORTEX ? programs.colors.read(b.index, (pass.mipmapMask & (1 << b.index)) != 0) : programs.resolveSamplerHandle(b, client, sceneDepth, opaqueDepth));
                 if (useHwSamplers && (b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH0 || b.kind == PackPrograms.SamplerKind.SHADOW_DEPTH1)) {
-                    ShadowDepthPass.bindHardwareSampler(b.unit, b.index != 0, programs.shadowSettings.hardwareFiltering);
+                    ShadowDepthPass.bindHardwareSampler(b, programs.shadowSettings);
                 }
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);

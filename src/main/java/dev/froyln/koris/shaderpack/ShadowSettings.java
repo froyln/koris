@@ -5,7 +5,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ShadowSettings {
-    public static final ShadowSettings DEFAULT = new ShadowSettings(512, 48, 0, false, 300.0f, 300.0f, 2.0f, -1.0f,
+    public static final ShadowSettings DEFAULT = new ShadowSettings(512, 48, 0, false, false, 300.0f, 300.0f, 2.0f, -1.0f,
             1.0f, 10.0f, 256, defaultShadowClear(), defaultShadowClearColors(), defaultShadowFormats());
     private static final Pattern RESOLUTION = Pattern.compile("\\bconst\\s+int\\s+shadowMapResolution\\s*=\\s*([^;]+);");
     private static final Pattern NOISE_RESOLUTION = Pattern.compile("\\bconst\\s+int\\s+noiseTextureResolution\\s*=\\s*([^;]+);");
@@ -26,6 +26,7 @@ public final class ShadowSettings {
     public final float distance;
     public final float sunPathRotation;
     public final boolean hardwareFiltering;
+    public final boolean hardwareFiltering1;
     public final float wetnessHalflife;
     public final float drynessHalflife;
     public final float intervalSize;
@@ -38,7 +39,7 @@ public final class ShadowSettings {
     public final String[] shadowColorFormat;
 
     private ShadowSettings(int resolution, float distance, float sunPathRotation,
-                           boolean hardwareFiltering, float wetnessHalflife, float drynessHalflife,
+                           boolean hardwareFiltering, boolean hardwareFiltering1, float wetnessHalflife, float drynessHalflife,
                            float intervalSize, float distanceRenderMul,
                            float centerDepthHalflife, float eyeBrightnessHalflife,
                            int noiseTextureResolution,
@@ -47,6 +48,7 @@ public final class ShadowSettings {
         this.distance = distance;
         this.sunPathRotation = sunPathRotation;
         this.hardwareFiltering = hardwareFiltering;
+        this.hardwareFiltering1 = hardwareFiltering1;
         this.wetnessHalflife = wetnessHalflife;
         this.drynessHalflife = drynessHalflife;
         this.intervalSize = intervalSize;
@@ -263,7 +265,7 @@ public final class ShadowSettings {
         return new ShadowSettings(resolution == 0 ? DEFAULT.resolution : resolution,
                 distance == 0 ? DEFAULT.distance : distance,
                 sunPath == null ? 0 : sunPath,
-                hardwareFiltering0, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
+                hardwareFiltering0, hardwareFiltering1, wetnessHalflife, drynessHalflife, intervalSize, distanceRenderMul,
                 centerDepthHalflife, eyeBrightnessHalflife, noiseTextureResolution,
                 shadowColorClear, shadowColorClearColor, shadowColorFormat);
     }
