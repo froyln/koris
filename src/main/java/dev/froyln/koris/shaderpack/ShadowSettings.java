@@ -245,16 +245,18 @@ public final class ShadowSettings {
                 }
             }
             Matcher sccc = SHADOW_COLOR_CLEAR_COLOR.matcher(code);
-            while (sccc.find()) {
+            clearColors: while (sccc.find()) {
                 int idx = sccc.group(1).charAt(0) - '0';
                 String[] parts = sccc.group(2).trim().split("\\s*,\\s*");
                 if (parts.length == 4 || parts.length == 1) {
                     try {
-                        float[] dst = shadowColorClearColor[idx];
+                        float[] dst = new float[4];
                         for (int c = 0; c < 4; c++) {
-                            float v = Float.parseFloat(parts[parts.length == 1 ? 0 : c].replace("f", "").replace("F", "").trim());
-                            if (Float.isFinite(v)) dst[c] = v;
+                            String component = parts[parts.length == 1 ? 0 : c].trim();
+                            dst[c] = Float.parseFloat(resolveNumericMacro(component, localDefines));
+                            if (!Float.isFinite(dst[c])) continue clearColors;
                         }
+                        shadowColorClearColor[idx] = dst;
                     } catch (NumberFormatException ignored) {
                     }
                 }

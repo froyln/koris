@@ -286,6 +286,14 @@ public final class FinalPackCheck {
         Files.createFile(dimension.resolve("world0/gbuffers_unknown.fsh"));
         FinalPack.read(root, "dimension");
         rejects(root, "../color", "Expected a shader pack filename");
+        ShadowSettings colors = ShadowSettings.read(Arrays.asList(
+                "const vec4 shadowcolor0ClearColor = vec4(0.5f);",
+                "const float green = 0.5;\nconst vec4 shadowcolor0ClearColor = vec4(0.25, green, 0.75, 0.0);",
+                "const vec4 shadowcolor1ClearColor = vec4(0.25, 1e99, 0.75, 0.0);",
+                "#define RED 0.25\nconst vec4 shadowcolor2ClearColor = vec4(RED, 0.5, 0.75, 0.0);"));
+        assert Arrays.equals(colors.shadowColorClearColor[0], new float[] {0.5f, 0.5f, 0.5f, 0.5f});
+        assert Arrays.equals(colors.shadowColorClearColor[1], new float[] {1, 1, 1, 1});
+        assert Arrays.equals(colors.shadowColorClearColor[2], new float[] {0.25f, 0.5f, 0.75f, 0});
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"
