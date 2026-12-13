@@ -1,7 +1,6 @@
 package dev.froyln.koris.shaderpack;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -98,8 +97,7 @@ public final class CustomUniforms {
             throw diagnostics.reject(failure.getMessage());
         }
         this.preprocessedProperties = preprocessed;
-        Properties properties = new Properties();
-        properties.load(new StringReader(preprocessed));
+        Properties properties = PackOptions.parseProperties(preprocessed);
         diagnostics.inspect(properties);
         diagnostics.negotiate(properties);
         diagnostics.requireBehavior(properties);

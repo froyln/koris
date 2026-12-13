@@ -303,6 +303,14 @@ public final class FinalPackCheck {
         } finally {
             Files.deleteIfExists(bare);
         }
+        Path malformedOptions = root.resolve("malformed-options.properties");
+        Files.write(malformedOptions, "option.X=\\uGGGG".getBytes(StandardCharsets.UTF_8));
+        try {
+            PackOptions.readSelectionFromFile(malformedOptions);
+            throw new AssertionError("Accepted malformed Unicode escape");
+        } catch (IOException expected) {
+            assert expected.getCause() instanceof IllegalArgumentException;
+        }
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"

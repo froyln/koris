@@ -1,7 +1,6 @@
 package dev.froyln.koris.shaderpack;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -71,8 +70,7 @@ public final class DimensionPrograms {
         } catch (IllegalArgumentException failure) {
             throw diagnostics.reject(failure.getMessage());
         }
-        Properties props = new Properties();
-        props.load(new StringReader(preprocessed));
+        Properties props = PackOptions.parseProperties(preprocessed);
         if (props.isEmpty()) return DimensionMapping.DEFAULT;
         Map<Integer, String> dimToFolder = new LinkedHashMap<>();
         String wildcardFolder = null;

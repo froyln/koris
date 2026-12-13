@@ -420,8 +420,7 @@ public final class PackOptions {
                                                         Map<String, OptionDef> options,
                                                         Set<String> availablePrograms,
                                                         PackDiagnostics diagnostics) throws IOException {
-        Properties props = new Properties();
-        props.load(new StringReader(preprocessedProperties));
+        Properties props = PackOptions.parseProperties(preprocessedProperties);
         Map<String, List<String>> rawProfiles = new LinkedHashMap<>();
         for (String key : orderedPropertyKeys(preprocessedProperties, props)) {
             if (!key.startsWith("profile.")) {
@@ -671,8 +670,7 @@ public final class PackOptions {
 
     public static MenuModel parseMenu(String preprocessedProperties, Map<String, OptionDef> options,
                                       Map<String, ProfileDef> profiles, PackDiagnostics diagnostics) throws IOException {
-        Properties props = new Properties();
-        props.load(new StringReader(preprocessedProperties));
+        Properties props = PackOptions.parseProperties(preprocessedProperties);
         Set<String> sliders = new LinkedHashSet<>();
         String slidersRaw = props.getProperty("sliders", "").trim();
         if (!slidersRaw.isEmpty()) {
@@ -921,6 +919,16 @@ public final class PackOptions {
         }
     }
 
+    static Properties parseProperties(String text) throws IOException {
+        Properties properties = new Properties();
+        try {
+            properties.load(new StringReader(text));
+        } catch (IllegalArgumentException malformed) {
+            throw new IOException("Malformed shader properties: " + malformed.getMessage(), malformed);
+        }
+        return properties;
+    }
+
     public static Selection readSelectionFromFile(Path file) throws IOException {
         byte[] raw;
         try {
@@ -929,8 +937,7 @@ public final class PackOptions {
             return Selection.DEFAULT;
         }
         String text = new String(raw, StandardCharsets.UTF_8);
-        Properties props = new Properties();
-        props.load(new StringReader(text));
+        Properties props = PackOptions.parseProperties(text);
         String profile = props.getProperty("koris.profile");
         if (profile != null) {
             profile = profile.trim();
