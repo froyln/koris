@@ -384,12 +384,7 @@ public final class ShadowDepthPass {
                 WorldPostProcess.recordTraceEvent(PassPlan.Phase.SHADOW, "shadow", "shadow",
                         System.nanoTime() - shadowStart);
             }
-            if (shadow != 0 && !programs.shadowCompCompute.isEmpty()) {
-                for (ComputePass cp : programs.shadowCompCompute) {
-                    cp.dispatch(client, programs, settings.resolution, settings.resolution, 0, 0);
-                }
-            }
-            if (shadow != 0 && !programs.shadowComp.isEmpty()) {
+            if (shadow != 0 && (!programs.shadowComp.isEmpty() || !programs.shadowCompCompute.isEmpty())) {
                 renderShadowComp(client, settings.resolution, programs);
             }
             return true;
@@ -648,7 +643,10 @@ public final class ShadowDepthPass {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glViewport(0, 0, size, size);
         GL11.glColorMask(true, true, true, true);
+        int cursor = 0;
         for (PackPrograms.ScreenPass pass : programs.shadowComp) {
+            cursor = ComputePass.dispatchThrough(programs.shadowCompCompute, cursor, pass.arrayIndex,
+                    client, programs, size, size, 0, 0);
             long passStart = WorldPostProcess.isTraceEnabled() ? System.nanoTime() : 0L;
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, shadowCompFramebuffer);
             SHADOW_COMP_BUFFERS.clear();
@@ -743,6 +741,8 @@ public final class ShadowDepthPass {
                         System.nanoTime() - passStart);
             }
         }
+        ComputePass.dispatchThrough(programs.shadowCompCompute, cursor, Integer.MAX_VALUE,
+                client, programs, size, size, 0, 0);
     }
 
     public static void shutdown() {

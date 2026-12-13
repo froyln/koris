@@ -346,11 +346,21 @@ public final class FinalPack {
         boolean hasFinalV = presentStageFiles.contains("final.vsh");
         boolean hasFinalF = presentStageFiles.contains("final.fsh");
         boolean finalDisabledByProfile = resolvedOptions.isProgramDisabledByProfile("final", dimPrefix);
+        boolean finalDisabledEarly = false;
+        if (!finalDisabledByProfile && rawShadersProps.contains("final.enabled")) {
+            Map<String, String> defines = new LinkedHashMap<>(PackOptions.defaultOptionDefines(
+                    discoveredOptions, resolvedOptions.effectiveValues));
+            defines.putAll(environment.defines);
+            java.util.Properties early = PackOptions.parseProperties(
+                    ShaderPreprocessor.preprocessProperties(rawShadersProps, defines));
+            finalDisabledEarly = "false".equals(early.getProperty("program." + dimPrefix + "final.enabled",
+                    early.getProperty("program.final.enabled", "")).trim());
+        }
         boolean usePassthroughFinal;
         SourceMap.MappedSource rawFinalVertex;
         SourceMap.MappedSource rawFinalFragment;
 
-        if (!finalDisabledByProfile && (hasFinalV || hasFinalF)) {
+        if (!finalDisabledByProfile && !finalDisabledEarly && (hasFinalV || hasFinalF || presentStageFiles.contains("final.gsh"))) {
             if (!hasFinalV) {
                 throw new IOException("Missing shader source: " + dimPrefix + "final.vsh");
             }
@@ -411,6 +421,7 @@ public final class FinalPack {
             rawFinalFragment = SourceMap.of("<passthrough:final.fsh>", DimensionPrograms.PASSTHROUGH_FINAL_FSH);
             diagnostics.source(dimPrefix + "final", "disabled (passthrough active)");
         }
+        if (finalDisabledEarly) diagnostics.source(dimPrefix + "final", "disabled (passthrough active)");
         this.finalPassthrough = usePassthroughFinal;
 
         // 7. Reject active unsupported stages unless explicitly disabled by profile or program.*.enabled.
@@ -418,10 +429,18 @@ public final class FinalPack {
             String fullPath = unsupported.getKey();
             UnsupportedStage info = unsupported.getValue();
             String stageName = info.stageName;
-            if (this.options.isProgramDisabledByProfile(stageName, dimPrefix)) {
+            if (info.reason == UnsupportedReason.TESSELLATION
+                    && diagnostics.features().containsKey("optional:TESSELLATION_SHADERS")) {
+                diagnostics.source(fullPath, "disabled (optional tessellation fallback)");
+                continue;
+            }
+            String parent = fullPath.endsWith(".csh") ? computeParent(stageName) : stageName;
+            if (this.options.isProgramDisabledByProfile(stageName, dimPrefix)
+                    || this.options.isProgramDisabledByProfile(parent, dimPrefix)) {
                 diagnostics.source(fullPath, "disabled (profile)");
                 continue;
             }
+            if (!uniforms.hasProgramCondition(stageName, dimPrefix)) stageName = parent;
             if (uniforms.programDisabledWithoutSource(stageName, dimPrefix)) {
                 diagnostics.source(fullPath, "disabled (program condition)");
                 continue;
@@ -432,7 +451,7 @@ public final class FinalPack {
             if (!uniforms.hasProgramCondition(stageName, dimPrefix)
                     || uniforms.programEnabled(stageName, dimPrefix, source, source)) {
                 diagnostics.source(fullPath, "rejected (" + rejectionTag(info.reason) + ")");
-                throw diagnostics.reject(formatUnsupportedStageMessage(fullPath, info.reason));
+                throw diagnostics.reject(formatUnsupportedStageMessage(fullPath, info.reason, environment));
             }
             diagnostics.source(fullPath, "disabled (program condition)");
         }
@@ -441,7 +460,7 @@ public final class FinalPack {
         String blockProperties = inventory.rootFiles.contains("block.properties")
                 ? readRawText(reader, Paths.get("block.properties"), expansionRawCache, rawRemaining, cacheStats) : "";
         ShaderPreprocessor.validateConditions(blockProperties, "block.properties");
-        blockAliases = new BlockAliases(ShaderPreprocessor.preprocessProperties(blockProperties, packDefines));
+        blockAliases = BlockAliases.fromProperties(blockProperties, packDefines);
         entityAliases = new EntityAliases(inventory.rootFiles.contains("entity.properties")
                 ? readRawText(reader, Paths.get("entity.properties"), expansionRawCache, rawRemaining, cacheStats) : "", packDefines);
         itemAliases = new ItemAliases(inventory.rootFiles.contains("item.properties")
@@ -506,9 +525,14 @@ public final class FinalPack {
         maps.put("final.fsh", finalF.sourceMap);
 
         EnumMap<ProgramId, ProgramSet.ProgramSource> directPrograms = new EnumMap<>(ProgramId.class);
+        SourceMap.MappedSource finalG = usePassthroughFinal ? null
+                : readGeometry(reader, presentStageFiles, dimPrefix, "final", uniforms, this.options,
+                        expansionRawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats, maps);
         directPrograms.put(ProgramId.FINAL, new ProgramSet.ProgramSource(
                 "final", ProgramId.FINAL, null, -1, finalV.source, finalF.source,
-                finalV.sourceMap, finalF.sourceMap, 1.0f, usePassthroughFinal));
+                finalV.sourceMap, finalF.sourceMap,
+                finalG == null ? null : finalG.source, finalG == null ? null : finalG.sourceMap,
+                null, null, null, null, 1.0f, usePassthroughFinal));
 
         // 9. Load supported named stages (gbuffers + shadow) via ProgramId registry.
         for (ProgramId id : ProgramId.values()) {
@@ -543,21 +567,33 @@ public final class FinalPack {
         for (Map.Entry<String, String> compEntry : presentComputes.entrySet()) {
             String fullPath = compEntry.getKey();
             String stageBase = compEntry.getValue();
-            if (this.options.isProgramDisabledByProfile(stageBase, dimPrefix)) {
+            String parent = computeParent(stageBase);
+            if (this.options.isProgramDisabledByProfile(stageBase, dimPrefix)
+                    || this.options.isProgramDisabledByProfile(parent, dimPrefix)) {
                 diagnostics.source(fullPath, "disabled (profile)");
                 continue;
             }
-            if (uniforms.programDisabledWithoutSource(stageBase, dimPrefix)) {
+            String condition = uniforms.hasProgramCondition(stageBase, dimPrefix) ? stageBase : parent;
+            if (uniforms.programDisabledWithoutSource(condition, dimPrefix)) {
                 diagnostics.source(fullPath, "disabled (program condition)");
                 continue;
             }
             SourceMap.MappedSource cRaw = expandSubstituted(reader, Paths.get(fullPath),
                     expansionRawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats,
                     this.options.options, this.options.effectiveValues);
-            if (uniforms.hasProgramCondition(stageBase, dimPrefix)
-                    && !uniforms.programEnabled(stageBase, dimPrefix, cRaw.source, cRaw.source)) {
+            if (uniforms.hasProgramCondition(condition, dimPrefix)
+                    && !uniforms.programEnabled(condition, dimPrefix, cRaw.source, cRaw.source)) {
                 diagnostics.source(fullPath, "disabled (program condition)");
                 continue;
+            }
+            long[] command = indirectDispatches.get(stageBase);
+            if (command != null) {
+                dev.froyln.koris.render.StorageBuffers.Spec buffer = ssboSpecs.get((int) command[0]);
+                if (buffer == null || (!buffer.relative && command[1] > buffer.sizeBytes - 12L)) {
+                    throw diagnostics.reject(fullPath + " requires 12 bytes at offset " + command[1]
+                            + " in bufferObject." + command[0] + " ("
+                            + (buffer == null ? "missing" : "declared " + buffer.sizeBytes) + ")");
+                }
             }
             SourceMap.MappedSource cApplied = cRaw;
             ParsedCompute parsed = parseComputeStageName(stageBase);
@@ -682,22 +718,35 @@ public final class FinalPack {
         }
     }
 
-    private static String formatUnsupportedStageMessage(String fullPath, UnsupportedReason reason) {
+    private static String formatUnsupportedStageMessage(String fullPath, UnsupportedReason reason,
+                                                        PackEnvironment environment) {
+        String prefix = "Unsupported shader pack feature: " + fullPath;
         switch (reason) {
             case COMPUTE:
-                return "Unsupported shader pack feature: " + fullPath
-                        + " requires COMPUTE_SHADERS; Koris compute pipeline is not implemented";
             case GEOMETRY:
-                return "Unsupported shader pack feature: " + fullPath
-                        + " requires GEOMETRY_SHADERS; Koris stage is not implemented";
+                String feature = reason.name() + "_SHADERS";
+                return prefix + " requires " + feature + "; " + environment.hardwareRequirement(feature);
             case TESSELLATION:
-                return "Unsupported shader pack feature: " + fullPath
-                        + " requires TESSELLATION_SHADERS; Koris stage is not implemented";
+                return prefix + " requires TESSELLATION_SHADERS; Koris does not submit patch primitives";
             case UNKNOWN_STAGE:
-                return "Unsupported shader pack feature: " + fullPath + "; unknown shader stage";
+                return prefix + "; unknown shader stage";
             default:
-                return "Unsupported shader pack feature: " + fullPath + "; Koris stage is not implemented";
+                return prefix + "; unsupported program for this stage";
         }
+    }
+
+    private static SourceMap.MappedSource readGeometry(
+            Reader reader, Set<String> files, String prefix, String name, CustomUniforms uniforms,
+            PackOptions options, Map<Path, String> rawCache, Map<Path, String> substitutedCache,
+            int[] rawRemaining, int[] expandedRemaining, int[] cacheStats, Map<String, SourceMap> maps) throws IOException {
+        String file = name + ".gsh";
+        if (!files.contains(file)) return null;
+        SourceMap.MappedSource geometry = expandSubstituted(reader, Paths.get(prefix + file),
+                rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats,
+                options.options, options.effectiveValues);
+        uniforms.diagnosticsSource(prefix + file, "active (geometry)");
+        maps.put(file, geometry.sourceMap);
+        return geometry;
     }
 
     private static ProgramSet.ProgramSource readNamedStage(
@@ -729,33 +778,8 @@ public final class FinalPack {
         }
         SourceMap.MappedSource vApplied = vRaw;
         SourceMap.MappedSource fApplied = fRaw;
-        SourceMap.MappedSource gApplied = null;
-        if (presentFiles.contains(stageBase + ".gsh")) {
-            gApplied = expandSubstituted(reader, Paths.get(dimPrefix + stageBase + ".gsh"),
-                    rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats,
-                    options.options, options.effectiveValues);
-            uniforms.diagnosticsSource(stageBase + ".gsh", "active (geometry)");
-            maps.put(stageBase + ".gsh", gApplied.sourceMap);
-        }
-        SourceMap.MappedSource tcsApplied = null;
-        SourceMap.MappedSource tesApplied = null;
-        boolean hasTcs = presentFiles.contains(stageBase + ".tcs");
-        boolean hasTes = presentFiles.contains(stageBase + ".tes");
-        if (hasTcs || hasTes) {
-            if (!hasTcs || !hasTes) {
-                throw new IOException("Tessellation requires both " + stageBase + ".tcs and " + stageBase + ".tes");
-            }
-            tcsApplied = expandSubstituted(reader, Paths.get(dimPrefix + stageBase + ".tcs"),
-                    rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats,
-                    options.options, options.effectiveValues);
-            tesApplied = expandSubstituted(reader, Paths.get(dimPrefix + stageBase + ".tes"),
-                    rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats,
-                    options.options, options.effectiveValues);
-            uniforms.diagnosticsSource(stageBase + ".tcs", "active (tessellation)");
-            uniforms.diagnosticsSource(stageBase + ".tes", "active (tessellation)");
-            maps.put(stageBase + ".tcs", tcsApplied.sourceMap);
-            maps.put(stageBase + ".tes", tesApplied.sourceMap);
-        }
+        SourceMap.MappedSource gApplied = readGeometry(reader, presentFiles, dimPrefix, stageBase, uniforms,
+                options, rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats, maps);
         if (id == ProgramId.SHADOW) {
             uniforms.diagnosticsSource("shadow", "active (raster)");
         } else {
@@ -767,8 +791,7 @@ public final class FinalPack {
         return new ProgramSet.ProgramSource(stageBase, id, null, -1,
                 vApplied.source, fApplied.source, vApplied.sourceMap, fApplied.sourceMap,
                 gApplied == null ? null : gApplied.source, gApplied == null ? null : gApplied.sourceMap,
-                tcsApplied == null ? null : tcsApplied.source, tcsApplied == null ? null : tcsApplied.sourceMap,
-                tesApplied == null ? null : tesApplied.source, tesApplied == null ? null : tesApplied.sourceMap,
+                null, null, null, null,
                 1.0f, false);
     }
 
@@ -815,9 +838,12 @@ public final class FinalPack {
             Float scale = !dimPrefix.isEmpty() && uniforms.programScales().containsKey(dimPrefix + name)
                     ? uniforms.programScales().get(dimPrefix + name)
                     : uniforms.programScales().get(name);
+            SourceMap.MappedSource geometry = readGeometry(reader, presentFiles, dimPrefix, name, uniforms,
+                    options, rawCache, substitutedCache, rawRemaining, expandedRemaining, cacheStats, maps);
             sources.add(new ProgramSet.ProgramSource(name, null, arrayId, index,
                     appliedV.source, appliedF.source, appliedV.sourceMap, appliedF.sourceMap,
-                    scale == null ? 1.0f : scale, false));
+                    geometry == null ? null : geometry.source, geometry == null ? null : geometry.sourceMap,
+                    null, null, null, null, scale == null ? 1.0f : scale, false));
         }
         return Collections.unmodifiableList(sources);
     }
@@ -1141,6 +1167,11 @@ public final class FinalPack {
                 continue;
             }
             String base = entry.substring(0, entry.lastIndexOf('.'));
+            if (entry.endsWith(".csh")) {
+                String parent = computeParent(base);
+                out.add(parent);
+                if (dimFolder != null) out.add(dimFolder + "/" + parent);
+            }
             out.add(base);
             if (dimFolder != null) {
                 out.add(dimFolder + "/" + base);
@@ -1158,6 +1189,11 @@ public final class FinalPack {
             this.index = index;
             this.letter = letter;
         }
+    }
+
+    private static String computeParent(String base) {
+        ParsedCompute parsed = parseComputeStageName(base);
+        return parsed == null ? base : parsed.arrayId.stageName(parsed.index);
     }
 
     private static ParsedCompute parseComputeStageName(String base) {
@@ -1196,7 +1232,9 @@ public final class FinalPack {
             if (entry.endsWith(".csh")) {
                 String base = entry.substring(0, entry.length() - 4);
                 ParsedCompute parsed = parseComputeStageName(base);
-                if (parsed != null && environment.hardwareSupports("COMPUTE_SHADERS")) {
+                if (parsed == null) {
+                    unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.UNIMPLEMENTED_STAGE));
+                } else if (environment.hardwareSupports("COMPUTE_SHADERS")) {
                     presentComputes.put(fullPath, base);
                 } else {
                     unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.COMPUTE));
@@ -1207,22 +1245,26 @@ public final class FinalPack {
                 String base = entry.substring(0, entry.length() - 4);
                 ProgramId pid = ProgramId.fromSourceName(base);
                 ProgramArrayId.ParsedArrayStage arr = ProgramArrayId.parseStageName(base);
-                if (environment.hardwareSupports("GEOMETRY_SHADERS")
-                        && ((pid != null && pid.supportedInLegacy) || arr != null)) {
-                    continue;
+                if ((pid == null || !pid.supportedInLegacy) && arr == null) {
+                    unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.UNIMPLEMENTED_STAGE));
+                } else if (!environment.hardwareSupports("GEOMETRY_SHADERS")) {
+                    unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.GEOMETRY));
+                } else if (pid != null) {
+                    presentNamed.add(pid);
+                } else {
+                    presentArrays.computeIfAbsent(arr.arrayId, k -> new TreeSet<>()).add(arr.index);
                 }
-                unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.GEOMETRY));
                 continue;
             }
             if (entry.endsWith(".tcs") || entry.endsWith(".tes")) {
                 String base = entry.substring(0, entry.length() - 4);
                 ProgramId pid = ProgramId.fromSourceName(base);
                 ProgramArrayId.ParsedArrayStage arr = ProgramArrayId.parseStageName(base);
-                if (environment.hardwareSupports("TESSELLATION_SHADERS")
-                        && ((pid != null && pid.supportedInLegacy) || arr != null)) {
-                    continue;
+                if ((pid == null || !pid.supportedInLegacy) && arr == null) {
+                    unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.UNIMPLEMENTED_STAGE));
+                } else {
+                    unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.TESSELLATION));
                 }
-                unsupportedStages.put(fullPath, new UnsupportedStage(base, UnsupportedReason.TESSELLATION));
                 continue;
             }
             if (entry.endsWith(".vsh") || entry.endsWith(".fsh")) {

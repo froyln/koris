@@ -15,6 +15,7 @@ public final class PreprocessorCheck {
     }
 
     public static void run(Path root) throws Exception {
+        checkNegotiatedInclude(root);
         checkBomCrlfCommentsAndIncludes(root);
         checkSymlinkEscapeAndHostileZip(root);
         checkInactiveInvalidSyntax();
@@ -28,6 +29,33 @@ public final class PreprocessorCheck {
         checkConditionalNestingLimits(root);
         checkMultilineCommentBeforeInclude(root);
         System.out.println("M1 preprocessor, source map, include containment and transform checks passed");
+    }
+
+    private static void checkNegotiatedInclude(Path root) throws Exception {
+        Path pack = Files.createDirectories(root.resolve("feature-include/shaders/world-1"));
+        Files.write(pack.resolve("final.vsh"), "void main() {}\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(pack.resolve("final.fsh"), "#version 130\n#include \"/choose.glsl\"\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(pack.getParent().resolve("choose.glsl"), ("#ifdef IRIS_FEATURE_COMPUTE_SHADERS\n"
+                + "int computePath;\n#else\nint fallbackPath;\n#endif\n").getBytes(StandardCharsets.UTF_8));
+        for (String kind : new String[]{"required", "optional"}) {
+            Files.write(pack.getParent().resolve("shaders.properties"),
+                    ("iris.features." + kind + "=COMPUTE_SHADERS\n").getBytes(StandardCharsets.UTF_8));
+            for (int gl : new int[]{300, 460}) {
+                PackEnvironment env = PackEnvironment.offline(gl, gl, -1);
+                boolean reject = gl == 300 && kind.equals("required");
+                try {
+                    FinalPack loaded = FinalPack.read(root, "feature-include", env);
+                    assert !reject;
+                    Map<String, String> defines = new LinkedHashMap<>(env.defines);
+                    for (String feature : loaded.diagnostics.enabledFeatureDefines()) defines.put(feature, "");
+                    String code = ShaderPreprocessor.preprocessGlsl(loaded.fragment, defines);
+                    assert code.contains("computePath") == (gl == 460) : code;
+                    assert code.contains("fallbackPath") == (gl == 300) : code;
+                } catch (PackDiagnostics.Rejection failure) {
+                    assert reject && failure.getMessage().contains("requires OpenGL 4.3") : failure;
+                }
+            }
+        }
     }
 
     private static void checkBomCrlfCommentsAndIncludes(Path root) throws Exception {

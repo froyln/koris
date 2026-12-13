@@ -86,6 +86,8 @@ public final class WorldPostProcess {
     private static boolean frameSetupExecuted;
     private static volatile boolean traceEnabled = Boolean.getBoolean("koris.tracePasses");
     private static long traceFrameNumber;
+    private static long traceWindowStart;
+    private static int traceWindowFrames;
     private static List<PassPlan.FrameEvent> frameTraceEvents;
     private static volatile PassPlan.FrameTrace lastFrameTrace;
     private static int currentEntityId = -1;
@@ -568,10 +570,32 @@ public final class WorldPostProcess {
         }
     }
 
+    private static void sampleFrames(Minecraft client) {
+        if (client.currentScreen != null || client.world == null) {
+            traceWindowFrames = 0;
+            return;
+        }
+        long now = System.nanoTime();
+        if (traceWindowFrames == 0) traceWindowStart = now;
+        if (++traceWindowFrames <= 120) return;
+        traceWindowFrames = 0;
+        Runtime runtime = Runtime.getRuntime();
+        long targets = programs == null || programs.colors == null ? 0 : programs.colors.allocatedBytes;
+        java.util.Set<String> passes = new java.util.LinkedHashSet<>();
+        PassPlan.FrameTrace trace = lastFrameTrace;
+        if (trace != null && programs != null && java.util.Objects.equals(trace.packName, activePack)) {
+            for (PassPlan.FrameEvent event : trace.events) passes.add(event.name);
+        }
+        LogManager.getLogger("Koris").info("Koris sample pack={} dimension={} size={}x{} frames=120 meanMs={} heapBytes={} colorBytes={} passes={}",
+                activePack, currentDimensionId(client), client.displayWidth, client.displayHeight,
+                (now - traceWindowStart) / 120000000.0, runtime.totalMemory() - runtime.freeMemory(), targets, passes);
+    }
+
     public static void beginWorldPass(Minecraft client) {
         if (!initialized) {
             initialize(client);
         }
+        if (traceEnabled) sampleFrames(client);
         if (activePack != null && client.world != null && client.world.provider != null) {
             DimensionType dimType = client.world.provider.getDimensionType();
             int dimId = dimType != null ? dimType.getId() : Integer.MIN_VALUE;
@@ -739,9 +763,12 @@ public final class WorldPostProcess {
             programs.camera.capture(client, partialTicks, programs.shadowSettings, programs.itemAliases);
         }
         Framebuffer world = client.getFramebuffer();
-        if (programs.images != null && !programs.images.isEmpty()) {
-            programs.images.ensureAllocated(world.framebufferWidth, world.framebufferHeight);
-            programs.images.clearFrame();
+        try {
+            programs.beginResources(world.framebufferWidth, world.framebufferHeight);
+        } catch (IllegalStateException failure) {
+            LogManager.getLogger("Koris").warn("Koris frame resources failed for {}", activePack, failure);
+            shutdown();
+            return;
         }
         int curDim = currentDimensionId(client);
         boolean worldChanged = client.world != colorWorld || curDim != colorDimension;
@@ -764,7 +791,7 @@ public final class WorldPostProcess {
                     GL11.glColorMask(true, true, true, true);
                     GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
                 }
-                if (worldChanged) {
+                if (worldChanged || (programs.camera != null && programs.camera.cameraCut)) {
                     programs.colors.resetHistory();
                 }
                 programs.colors.beginFrame(world.framebufferWidth, world.framebufferHeight);
@@ -786,18 +813,12 @@ public final class WorldPostProcess {
             boolean resized = width != world.framebufferWidth || height != world.framebufferHeight;
             boolean runSetup = hasSetup && (setupPending || resized);
             if (runSetup) {
-                dispatchComputeList(client, programs.setupCompute);
-                if (hasScreenPasses(PassPlan.Phase.SETUP, programs.setup)) {
-                    renderScreenPassList(client, PassPlan.Phase.SETUP, programs.setup);
-                }
+                renderScreenPassList(client, PassPlan.Phase.SETUP, programs.setup, programs.setupCompute);
                 setupPending = false;
                 frameSetupExecuted = true;
             }
             if (hasBegin && active(client)) {
-                dispatchComputeList(client, programs.beginCompute);
-                if (hasScreenPasses(PassPlan.Phase.BEGIN, programs.begin)) {
-                    renderScreenPassList(client, PassPlan.Phase.BEGIN, programs.begin);
-                }
+                renderScreenPassList(client, PassPlan.Phase.BEGIN, programs.begin, programs.beginCompute);
             }
         }
     }
@@ -813,13 +834,8 @@ public final class WorldPostProcess {
             return;
         }
         if (programs.prepareBeforeShadow) {
-            dispatchComputeList(client, programs.prepareCompute);
-            if (hasScreenPasses(PassPlan.Phase.PREPARE, programs.prepare)) {
-                renderScreenPassList(client, PassPlan.Phase.PREPARE, programs.prepare);
-                if (!active(client)) {
-                    return;
-                }
-            }
+            renderScreenPassList(client, PassPlan.Phase.PREPARE, programs.prepare, programs.prepareCompute);
+            if (!active(client)) return;
             if (!ShadowDepthPass.render(client, partialTicks, programs)) {
                 shutdown();
             }
@@ -829,10 +845,7 @@ public final class WorldPostProcess {
                 return;
             }
             if (active(client)) {
-                dispatchComputeList(client, programs.prepareCompute);
-                if (hasScreenPasses(PassPlan.Phase.PREPARE, programs.prepare)) {
-                    renderScreenPassList(client, PassPlan.Phase.PREPARE, programs.prepare);
-                }
+                renderScreenPassList(client, PassPlan.Phase.PREPARE, programs.prepare, programs.prepareCompute);
             }
         }
     }
@@ -1156,6 +1169,39 @@ public final class WorldPostProcess {
                 active(client) ? programs.geometry(ProgramId.TEXTURED) : null, false, false, draw);
     }
 
+    public static void drawHorizon(Minecraft client) {
+        if (!active(client) || client.gameSettings.anaglyph || !OpenGlHelper.isFramebufferEnabled()
+                || !programs.directGeometry.containsKey(ProgramId.SKY_BASIC)) return;
+        // Vanilla's two sky planes leave the horizon and much of the lower hemisphere uncovered.
+        drawSky(client, false, () -> drawSkyShell(Math.min(256, client.gameSettings.renderDistanceChunks * 16)));
+    }
+
+    static void drawSkyShell(int radius) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        try {
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDepthMask(false);
+            GL11.glBegin(GL11.GL_QUADS);
+            for (int i = 0; i < 8; i++) {
+                double a = (i - 0.5) * Math.PI / 4;
+                double b = (i + 0.5) * Math.PI / 4;
+                double x = radius * Math.cos(a), z = radius * Math.sin(a);
+                double nextX = radius * Math.cos(b), nextZ = radius * Math.sin(b);
+                GL11.glVertex3d(x, -16, z);
+                GL11.glVertex3d(nextX, -16, nextZ);
+                GL11.glVertex3d(nextX, 16, nextZ);
+                GL11.glVertex3d(x, 16, z);
+            }
+            GL11.glVertex3d(-radius, -16, -radius);
+            GL11.glVertex3d(radius, -16, -radius);
+            GL11.glVertex3d(radius, -16, radius);
+            GL11.glVertex3d(-radius, -16, radius);
+            GL11.glEnd();
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
     public static void drawSky(Minecraft client, boolean textured, Runnable draw) {
         ProgramId requested = textured ? ProgramId.SKY_TEXTURED : ProgramId.SKY_BASIC;
         drawVanillaGeometry(client, requested,
@@ -1474,46 +1520,6 @@ public final class WorldPostProcess {
         }
     }
 
-    private static void dispatchComputeList(Minecraft client, List<ComputePass> list) {
-        if (list == null || list.isEmpty() || programs == null) {
-            return;
-        }
-        int w = width > 0 ? width : client.displayWidth;
-        int h = height > 0 ? height : client.displayHeight;
-        for (ComputePass cp : list) {
-            cp.dispatch(client, programs, w, h, sceneDepth, opaqueDepth);
-        }
-    }
-
-    private static void dispatchSingleCompute(Minecraft client, ComputePass cp) {
-        if (cp == null || programs == null) {
-            return;
-        }
-        int w = width > 0 ? width : client.displayWidth;
-        int h = height > 0 ? height : client.displayHeight;
-        cp.dispatch(client, programs, w, h, sceneDepth, opaqueDepth);
-    }
-
-    private static int stagePassIndex(String name) {
-        if (name == null || name.isEmpty()) {
-            return 0;
-        }
-        int end = name.indexOf('_');
-        String base = end >= 0 ? name.substring(0, end) : name;
-        int i = base.length();
-        while (i > 0 && Character.isDigit(base.charAt(i - 1))) {
-            i--;
-        }
-        if (i == base.length()) {
-            return 0;
-        }
-        try {
-            return Integer.parseInt(base.substring(i));
-        } catch (NumberFormatException ignored) {
-            return 0;
-        }
-    }
-
     public static void renderDeferred(Minecraft client) {
         if (active(client) && (hasScreenPasses(PassPlan.Phase.DEFERRED, programs.deferred)
                 || !programs.deferredCompute.isEmpty()
@@ -1588,7 +1594,11 @@ public final class WorldPostProcess {
         if (!initialized) {
             initialize(client);
         }
-        renderScreenPasses(client, false);
+        try {
+            renderScreenPasses(client, false);
+        } finally {
+            if (programs != null) programs.endResources();
+        }
     }
 
     private static boolean hasScreenPasses(PassPlan.Phase phase, List<PackPrograms.ScreenPass> passes) {
@@ -1596,9 +1606,24 @@ public final class WorldPostProcess {
                 && programs.colors.plan.hasPreFlip(phase.name().toLowerCase(java.util.Locale.ROOT));
     }
 
+    private static void drawOrderedPasses(Minecraft client, PassPlan.Phase phase,
+                                          List<PackPrograms.ScreenPass> passes, List<ComputePass> computes,
+                                          int drawFramebuffer, Framebuffer world) {
+        int cursor = 0;
+        for (PackPrograms.ScreenPass pass : passes) {
+            cursor = ComputePass.dispatchThrough(computes, cursor, pass.arrayIndex, client, programs,
+                    width, height, sceneDepth, opaqueDepth);
+            long start = traceEnabled ? System.nanoTime() : 0L;
+            drawScreenPass(client, pass, drawFramebuffer, world);
+            if (traceEnabled) recordTraceEvent(phase, pass.name, pass.name, System.nanoTime() - start);
+        }
+        ComputePass.dispatchThrough(computes, cursor, Integer.MAX_VALUE, client, programs,
+                width, height, sceneDepth, opaqueDepth);
+    }
+
     private static void renderScreenPassList(Minecraft client, PassPlan.Phase phase,
-                                             List<PackPrograms.ScreenPass> passes) {
-        if (!active(client) || !hasScreenPasses(phase, passes) || client.gameSettings.anaglyph
+                                             List<PackPrograms.ScreenPass> passes, List<ComputePass> computes) {
+        if (!active(client) || (computes.isEmpty() && !hasScreenPasses(phase, passes)) || client.gameSettings.anaglyph
                 || !OpenGlHelper.isFramebufferEnabled()) {
             return;
         }
@@ -1626,13 +1651,7 @@ public final class WorldPostProcess {
                 programs.colors.copyWorld(world, true);
                 programs.colors.plan.preFlip(phase.name().toLowerCase(java.util.Locale.ROOT));
             }
-            for (PackPrograms.ScreenPass pass : passes) {
-                long passStart = traceEnabled ? System.nanoTime() : 0L;
-                drawScreenPass(client, pass, drawFramebuffer, world);
-                if (traceEnabled) {
-                    recordTraceEvent(phase, pass.name, pass.name, System.nanoTime() - passStart);
-                }
-            }
+            drawOrderedPasses(client, phase, passes, computes, drawFramebuffer, world);
             if (programs.colors != null) programs.colors.copyWorld(world, false);
         } catch (IllegalStateException e) {
             LogManager.getLogger("Koris").warn("Koris {} pass disabled for {}", phase, activePack, e);
@@ -1688,22 +1707,8 @@ public final class WorldPostProcess {
                 programs.colors.plan.preFlip(deferred ? "deferred" : "composite");
             }
             List<ComputePass> stageComputes = deferred ? programs.deferredCompute : programs.compositeCompute;
-            int computeCursor = 0;
-            for (PackPrograms.ScreenPass pass : deferred ? programs.deferred : programs.composite) {
-                int passIdx = stagePassIndex(pass.name);
-                while (computeCursor < stageComputes.size()
-                        && stagePassIndex(stageComputes.get(computeCursor).name) <= passIdx) {
-                    dispatchSingleCompute(client, stageComputes.get(computeCursor++));
-                }
-                long passStart = traceEnabled ? System.nanoTime() : 0L;
-                drawScreenPass(client, pass, drawFramebuffer, world);
-                if (traceEnabled) {
-                    recordTraceEvent(listPhase, pass.name, pass.name, System.nanoTime() - passStart);
-                }
-            }
-            while (computeCursor < stageComputes.size()) {
-                dispatchSingleCompute(client, stageComputes.get(computeCursor++));
-            }
+            drawOrderedPasses(client, listPhase, deferred ? programs.deferred : programs.composite,
+                    stageComputes, drawFramebuffer, world);
             if (deferred && programs.colors != null) programs.colors.copyWorld(world, false);
             if (!deferred) {
                 long finalStart = traceEnabled ? System.nanoTime() : 0L;
@@ -1943,14 +1948,6 @@ public final class WorldPostProcess {
                 if (pass.samplers.needsShadowTex1) {
                     previousCompare1 = ShadowDepthPass.setDepthCompareMode(1, !rawShadow1);
                 }
-            }
-            if (programs.images != null && !programs.images.isEmpty()) {
-                programs.images.ensureAllocated(width, height);
-                programs.images.bindAll();
-            }
-            if (programs.ssbos != null && !programs.ssbos.isEmpty()) {
-                programs.ssbos.ensureAllocated(width, height);
-                programs.ssbos.bindAll();
             }
             for (PackPrograms.SamplerBinding b : pass.samplers.bindings) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + b.unit);

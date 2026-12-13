@@ -93,7 +93,7 @@ public final class PassPlan {
         List<PassStep> steps = new ArrayList<>(sources.size());
         for (ProgramSet.ProgramSource src : sources) {
             int[] outputs = DrawTargets.read(src.name, src.fragment, systemDefines);
-            Set<String> reads = extractSamplerReads(src.vertex, src.fragment, systemDefines);
+            Set<String> reads = ProgramSet.extractSamplerReads(src, systemDefines);
             steps.add(new PassStep(phase, src.name, null, src.arrayId, src.arrayIndex,
                     src.passthrough, src.scale, outputs, reads));
         }
@@ -103,13 +103,13 @@ public final class PassPlan {
     private static PassStep buildNamedStep(Phase phase, ProgramSet.ProgramSource src,
                                            Map<String, String> systemDefines) {
         int[] outputs = DrawTargets.read(src.name, src.fragment, systemDefines);
-        Set<String> reads = extractSamplerReads(src.vertex, src.fragment, systemDefines);
+        Set<String> reads = ProgramSet.extractSamplerReads(src, systemDefines);
         return new PassStep(phase, src.name, src.programId, null, -1,
                 src.passthrough, src.scale, outputs, reads);
     }
 
     private static PassStep buildFinalStep(ProgramSet.ProgramSource src, Map<String, String> systemDefines) {
-        Set<String> reads = extractSamplerReads(src.vertex, src.fragment, systemDefines);
+        Set<String> reads = ProgramSet.extractSamplerReads(src, systemDefines);
         String name = src.passthrough ? "final (passthrough)" : "final";
         return new PassStep(Phase.FINAL, name, ProgramId.FINAL, null, -1,
                 src.passthrough, 1.0f, new int[] { 0 }, reads);

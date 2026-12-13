@@ -334,7 +334,7 @@ public final class ProgramGraphCheck {
         write(geomDir, "gbuffers_terrain.gsh", "#version 150\nvoid main() {}\n");
         FinalPack geomOk = FinalPack.read(root, "geom-reject", env);
         assert geomOk.programSet.direct(ProgramId.TERRAIN).geometry != null;
-        rejects(root, "geom-reject", low, "requires GEOMETRY_SHADERS");
+        rejects(root, "geom-reject", low, "gbuffers_terrain.gsh requires GEOMETRY_SHADERS; OpenGL 3.2 or GL_ARB_geometry_shader4");
         write(geomDir, "shaders.properties", "program.gbuffers_terrain.enabled=false\n");
         FinalPack geomDisabled = FinalPack.read(root, "geom-reject", low);
         assert geomDisabled.diagnostics.sources().get("gbuffers_terrain.gsh").startsWith("disabled");
@@ -347,21 +347,24 @@ public final class ProgramGraphCheck {
             writePair(tessDir, "gbuffers_terrain");
             write(tessDir, "gbuffers_terrain" + ext, "#version 400\nvoid main() {}\n");
             rejects(root, name, low, "requires TESSELLATION_SHADERS");
-            try {
-                FinalPack.read(root, name, env);
-                throw new AssertionError("Accepted unpaired tessellation stage " + name);
-            } catch (java.io.IOException expected) {
-                assert expected.getMessage().contains("Tessellation requires both") : expected;
-            }
+            rejects(root, name, env, "Koris does not submit patch primitives");
         }
         Path tessPaired = Files.createDirectories(root.resolve("tess-paired/shaders"));
         writePair(tessPaired, "final");
         writePair(tessPaired, "gbuffers_terrain");
         write(tessPaired, "gbuffers_terrain.tcs", "#version 400\nvoid main() {}\n");
         write(tessPaired, "gbuffers_terrain.tes", "#version 400\nvoid main() {}\n");
+        rejects(root, "tess-paired", env, "Koris does not submit patch primitives");
+        write(tessPaired, "shaders.properties", "iris.features.optional=TESSELLATION_SHADERS\n");
+        write(tessPaired, "gbuffers_terrain.tcs", "#include \"missing-disabled.glsl\"\n");
         FinalPack tessOk = FinalPack.read(root, "tess-paired", env);
-        assert tessOk.programSet.direct(ProgramId.TERRAIN).tessControl != null;
-        assert tessOk.programSet.direct(ProgramId.TERRAIN).tessEval != null;
+        assert tessOk.programSet.direct(ProgramId.TERRAIN).tessControl == null;
+        assert tessOk.programSet.direct(ProgramId.TERRAIN).tessEval == null;
+
+        Path invalid = Files.createDirectories(root.resolve("invalid-stage/shaders"));
+        writePair(invalid, "final");
+        write(invalid, "gbuffers_terrain.csh", "void main() {}\n");
+        rejects(root, "invalid-stage", env, "gbuffers_terrain.csh; unsupported program for this stage");
 
         // Setup compute accepted on GL 4.6, rejected on GL 3.0 unless disabled
         Path setupCsh = Files.createDirectories(root.resolve("setup-compute/shaders"));
@@ -369,8 +372,14 @@ public final class ProgramGraphCheck {
         write(setupCsh, "setup.csh", "#version 430\nlayout(local_size_x=1) in; void main() {}\n");
         FinalPack setupOk = FinalPack.read(root, "setup-compute", env);
         assert setupOk.programSet.compute(ProgramArrayId.SETUP).size() == 1;
-        rejects(root, "setup-compute", low, "requires COMPUTE_SHADERS");
-        write(setupCsh, "shaders.properties", "program.setup.enabled=false\n");
+        rejects(root, "setup-compute", low, "setup.csh requires COMPUTE_SHADERS; OpenGL 4.3 or GL_ARB_compute_shader (detected GL=300");
+        write(setupCsh, "shaders.properties", "indirect.setup=0 4\n");
+        rejects(root, "setup-compute", env, "bufferObject.0 (missing)");
+        write(setupCsh, "shaders.properties", "bufferObject.0=12\nindirect.setup=0 4\n");
+        rejects(root, "setup-compute", env, "bufferObject.0 (declared 12)");
+        write(setupCsh, "shaders.properties", "bufferObject.0=16\nindirect.setup=0 4\n");
+        FinalPack.read(root, "setup-compute", env);
+        write(setupCsh, "shaders.properties", "program.setup.enabled=false\nindirect.setup=0 4\n");
         FinalPack setupDisabled = FinalPack.read(root, "setup-compute", env);
         assert setupDisabled.diagnostics.sources().get("setup.csh").startsWith("disabled");
 
@@ -381,6 +390,17 @@ public final class ProgramGraphCheck {
         FinalPack compCompOk = FinalPack.read(root, "compute-companion", env);
         assert compCompOk.programSet.compute(ProgramArrayId.COMPOSITE).size() == 1;
         rejects(root, "compute-companion", low, "requires COMPUTE_SHADERS");
+        write(compCompanion, "shaders.properties", "iris.features.optional=COMPUTE_SHADERS\n"
+                + "program.composite.enabled=IRIS_FEATURE_COMPUTE_SHADERS\n");
+        assert FinalPack.read(root, "compute-companion", env).programSet.compute(ProgramArrayId.COMPOSITE).size() == 1;
+        write(compCompanion, "composite_a.csh", "#include \"missing-disabled.glsl\"\n");
+        assert FinalPack.read(root, "compute-companion", low).programSet.compute(ProgramArrayId.COMPOSITE).isEmpty();
+        write(compCompanion, "shaders.properties", "program.composite.enabled=false\n");
+        assert FinalPack.read(root, "compute-companion", env).programSet.compute(ProgramArrayId.COMPOSITE).isEmpty();
+        writePair(compCompanion, "gbuffers_terrain");
+        write(compCompanion, "final.fsh", "#include \"missing-disabled.glsl\"\n");
+        write(compCompanion, "shaders.properties", "program.composite.enabled=false\nprogram.final.enabled=false\n");
+        assert FinalPack.read(root, "compute-companion", env).finalPassthrough;
 
         // Compute-only packs (enabled accepted on GL 4.6 with passthrough final; disabled rejected as empty)
         Path computeOnly = Files.createDirectories(root.resolve("compute-only/shaders"));

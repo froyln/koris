@@ -88,7 +88,6 @@ public final class CustomUniforms {
 
     CustomUniforms(String text, Map<String, String> defines, PackDiagnostics diagnostics) throws IOException {
         this.diagnostics = diagnostics;
-        environmentDefines = Collections.unmodifiableMap(new LinkedHashMap<>(defines));
         ShaderPreprocessor.validateConditions(text, "shaders.properties");
         String preprocessed;
         try {
@@ -100,6 +99,9 @@ public final class CustomUniforms {
         Properties properties = PackOptions.parseProperties(preprocessed);
         diagnostics.inspect(properties);
         diagnostics.negotiate(properties);
+        Map<String, String> programDefines = new LinkedHashMap<>(defines);
+        for (String feature : diagnostics.enabledFeatureDefines()) programDefines.put(feature, "");
+        environmentDefines = Collections.unmodifiableMap(programDefines);
         diagnostics.requireBehavior(properties);
         properties.remove("iris.features.required");
 
@@ -275,7 +277,13 @@ public final class CustomUniforms {
             if (imageMatch.matches()) {
                 if (!diagnostics.environment.hardwareSupports("CUSTOM_IMAGES")) {
                     diagnostics.rejectedProperty(key);
-                    throw diagnostics.reject("Shader property " + key + " requires CUSTOM_IMAGES (GPU capability unavailable)");
+                    throw diagnostics.reject("Shader property " + key + " requires CUSTOM_IMAGES in shaders.properties; "
+                            + diagnostics.environment.hardwareRequirement("CUSTOM_IMAGES"));
+                }
+                int limit = diagnostics.environment.limits.getOrDefault("imageUnits", Integer.MAX_VALUE);
+                if (imageSpecs.size() >= limit) {
+                    diagnostics.rejectedProperty(key);
+                    throw diagnostics.reject("shaders.properties: " + key + " exceeds GL_MAX_IMAGE_UNITS=" + limit);
                 }
                 String imgName = imageMatch.group(1);
                 imageSpecs.put(imgName, dev.froyln.koris.render.ImageResources.Spec.parse(imgName, value));
@@ -286,9 +294,16 @@ public final class CustomUniforms {
             if (bufMatch.matches()) {
                 if (!diagnostics.environment.hardwareSupports("SSBO")) {
                     diagnostics.rejectedProperty(key);
-                    throw diagnostics.reject("Shader property " + key + " requires SSBO (GPU capability unavailable)");
+                    throw diagnostics.reject("Shader property " + key + " requires SSBO in shaders.properties; "
+                            + diagnostics.environment.hardwareRequirement("SSBO"));
                 }
                 int idx = Integer.parseInt(bufMatch.group(1));
+                int limit = diagnostics.environment.limits.getOrDefault("storageBindings", Integer.MAX_VALUE);
+                if (idx >= limit) {
+                    diagnostics.rejectedProperty(key);
+                    throw diagnostics.reject("shaders.properties: " + key
+                            + " exceeds GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS=" + limit);
+                }
                 ssboSpecs.put(idx, dev.froyln.koris.render.StorageBuffers.Spec.parse(idx, value));
                 continue;
             }
@@ -297,7 +312,8 @@ public final class CustomUniforms {
             if (indMatch.matches()) {
                 if (!diagnostics.environment.hardwareSupports("COMPUTE_SHADERS")) {
                     diagnostics.rejectedProperty(key);
-                    throw diagnostics.reject("Shader property " + key + " requires COMPUTE_SHADERS (GPU capability unavailable)");
+                    throw diagnostics.reject("Shader property " + key + " requires COMPUTE_SHADERS in shaders.properties; "
+                            + diagnostics.environment.hardwareRequirement("COMPUTE_SHADERS"));
                 }
                 String[] parts = value.trim().split("\\s+");
                 if (parts.length < 2) {
@@ -306,7 +322,7 @@ public final class CustomUniforms {
                 try {
                     long ssboIdx = Long.parseLong(parts[0]);
                     long offset = Long.parseLong(parts[1]);
-                    if (ssboIdx < 0 || offset < 0 || (offset % 4L) != 0L) {
+                    if (ssboIdx < 0 || ssboIdx > 31 || offset < 0 || (offset % 4L) != 0L) {
                         throw new IOException("Invalid indirect dispatch alignment/index in " + key + ": " + value);
                     }
                     indirectDispatches.put(indMatch.group(1), new long[] { ssboIdx, offset });
@@ -581,7 +597,10 @@ public final class CustomUniforms {
 
     boolean programDisabledWithoutSource(String name, String dimPrefix) {
         String key = resolveConditionKey(name, dimPrefix);
-        return key != null && "false".equals(programConditions.get(key));
+        if (key == null) return false;
+        String condition = programConditions.get(key);
+        if (condition.matches("IRIS_FEATURE_[A-Z0-9_]+")) return !environmentDefines.containsKey(condition);
+        return "false".equals(condition);
     }
 
     boolean programEnabled(String name, String vertex, String fragment) throws IOException {

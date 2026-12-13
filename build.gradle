@@ -112,3 +112,19 @@ task reproducibleLitemod(type: Zip, dependsOn: build) {
         }
     }
 }
+
+// Opt in because the regular pack checks also run on machines without a display.
+task checkGpu(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'dev.froyln.koris.render.GpuCheck'
+    jvmArgs '-ea'
+    if (project.hasProperty('lwjglNatives')) {
+        systemProperty 'java.library.path', file(project.property('lwjglNatives')).absolutePath
+    }
+    if (project.hasProperty('rendererClasses')) {
+        classpath += files(project.property('rendererClasses'))
+    }
+    if (project.hasProperty('shaderPacks')) {
+        args project.property('shaderPacks').split(File.pathSeparator).collect { file(it).absolutePath }
+    }
+}

@@ -152,17 +152,18 @@ public final class ProgramSet {
         return out;
     }
 
+    private static void addSources(List<String> out, ProgramSource src) {
+        if (src.vertex != null) out.add(src.vertex);
+        if (src.geometry != null) out.add(src.geometry);
+        if (src.fragment != null) out.add(src.fragment);
+    }
+
     public List<String> allActiveSources() {
         List<String> out = new ArrayList<>();
-        for (ProgramSource src : directPrograms.values()) {
-            if (src.vertex != null) out.add(src.vertex);
-            if (src.fragment != null) out.add(src.fragment);
-        }
+        for (ProgramSource src : directPrograms.values()) addSources(out, src);
         for (ProgramArrayId arrayId : ProgramArrayId.values()) {
-            for (ProgramSource src : array(arrayId)) {
-                if (src.vertex != null) out.add(src.vertex);
-                if (src.fragment != null) out.add(src.fragment);
-            }
+            for (ProgramSource src : array(arrayId)) addSources(out, src);
+            for (ComputeSource src : compute(arrayId)) out.add(src.compute);
         }
         return out;
     }
@@ -170,6 +171,14 @@ public final class ProgramSet {
     /**
      * Pure CPU scan of active preprocessed GLSL uniform sampler declarations for PassPlan resource read tracking.
      */
+    public static Set<String> extractSamplerReads(ProgramSource source, Map<String, String> systemDefines) {
+        Set<String> reads = new LinkedHashSet<>();
+        scanSamplers(source.vertex, systemDefines, reads);
+        scanSamplers(source.geometry, systemDefines, reads);
+        scanSamplers(source.fragment, systemDefines, reads);
+        return Collections.unmodifiableSet(reads);
+    }
+
     public static Set<String> extractSamplerReads(String vertex, String fragment, Map<String, String> systemDefines) {
         Set<String> reads = new LinkedHashSet<>();
         scanSamplers(vertex, systemDefines, reads);

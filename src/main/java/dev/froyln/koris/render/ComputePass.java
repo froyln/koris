@@ -4,6 +4,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.GL43;
 
@@ -16,10 +17,6 @@ final class ComputePass {
             "\\bconst\\s+ivec3\\s+workGroups\\s*=\\s*ivec3\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)\\s*;");
     private static final Pattern WORK_GROUPS_RENDER = Pattern.compile(
             "\\bconst\\s+vec2\\s+workGroupsRender\\s*=\\s*vec2\\s*\\(\\s*([0-9.eE+-]+)f?\\s*,\\s*([0-9.eE+-]+)f?\\s*\\)\\s*;");
-    private static final Pattern LOCAL_SIZE_X = Pattern.compile("\\blocal_size_x\\s*=\\s*(\\d+)");
-    private static final Pattern LOCAL_SIZE_Y = Pattern.compile("\\blocal_size_y\\s*=\\s*(\\d+)");
-    private static final Pattern LOCAL_SIZE_Z = Pattern.compile("\\blocal_size_z\\s*=\\s*(\\d+)");
-
     private static final int DEFAULT_BARRIER_BITS =
             GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
             | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
@@ -28,6 +25,8 @@ final class ComputePass {
             | GL42.GL_FRAMEBUFFER_BARRIER_BIT;
 
     final String name;
+    final int arrayIndex;
+    final PassPlan.Phase phase;
     final int handle;
     final PackPrograms.SamplerList samplers;
     final CameraUniforms.Bindings camera;
@@ -45,11 +44,15 @@ final class ComputePass {
     final int localZ;
     final int indirectSsbo;
     final long indirectOffset;
+    private int commandBuffer;
+    private final int maxGroupsX, maxGroupsY;
 
-    ComputePass(String name, int handle, String preprocessedSource, String stageGroup,
+    ComputePass(String name, int arrayIndex, int handle, String preprocessedSource, String stageGroup,
                 Map<String, String> cpuTypes, Map<String, PackPrograms.TextureRef> stageTextures,
                 int indirectSsbo, long indirectOffset) {
         this.name = name;
+        this.arrayIndex = arrayIndex;
+        this.phase = PassPlan.Phase.valueOf(stageGroup.toUpperCase(java.util.Locale.ROOT));
         this.handle = handle;
         this.samplers = PackPrograms.configureProgramSamplers(handle, stageGroup, false, stageTextures);
         this.camera = new CameraUniforms.Bindings(handle, cpuTypes);
@@ -60,19 +63,26 @@ final class ComputePass {
         this.indirectOffset = indirectOffset;
 
         String code = preprocessedSource.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", " ");
-        Matcher lx = LOCAL_SIZE_X.matcher(code);
-        Matcher ly = LOCAL_SIZE_Y.matcher(code);
-        Matcher lz = LOCAL_SIZE_Z.matcher(code);
-        this.localX = lx.find() ? Math.max(1, Integer.parseInt(lx.group(1))) : 1;
-        this.localY = ly.find() ? Math.max(1, Integer.parseInt(ly.group(1))) : 1;
-        this.localZ = lz.find() ? Math.max(1, Integer.parseInt(lz.group(1))) : 1;
+        // The linker resolves macros and constant expressions in layout qualifiers.
+        java.nio.IntBuffer sizes = org.lwjgl.BufferUtils.createIntBuffer(16);
+        GL20.glGetProgram(handle, GL43.GL_COMPUTE_WORK_GROUP_SIZE, sizes);
+        this.localX = sizes.get(0);
+        this.localY = sizes.get(1);
+        this.localZ = sizes.get(2);
 
+        maxGroupsX = org.lwjgl.opengl.GL30.glGetInteger(GL43.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 0);
+        maxGroupsY = org.lwjgl.opengl.GL30.glGetInteger(GL43.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 1);
         Matcher wg = WORK_GROUPS.matcher(code);
         if (wg.find()) {
             this.hasFixedWorkGroups = true;
             this.fixedX = Math.max(1, Integer.parseInt(wg.group(1)));
             this.fixedY = Math.max(1, Integer.parseInt(wg.group(2)));
             this.fixedZ = Math.max(1, Integer.parseInt(wg.group(3)));
+            if (indirectSsbo < 0) {
+                checkGroups(fixedX, maxGroupsX, "X");
+                checkGroups(fixedY, maxGroupsY, "Y");
+                checkGroups(fixedZ, org.lwjgl.opengl.GL30.glGetInteger(GL43.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 2), "Z");
+            }
             this.relScaleX = 1.0f;
             this.relScaleY = 1.0f;
         } else {
@@ -91,20 +101,43 @@ final class ComputePass {
         }
     }
 
+    private void checkGroups(int count, int limit, String axis) {
+        if (count > limit) {
+            throw new IllegalStateException(name + ".csh dispatch " + axis + "=" + count
+                    + " exceeds GL_MAX_COMPUTE_WORK_GROUP_COUNT=" + limit);
+        }
+    }
+
     static int ceilDiv(int value, int divisor) {
-        return Math.max(1, (value + divisor - 1) / divisor);
+        return Math.max(1, 1 + (value - 1) / divisor);
+    }
+
+    void validateCommand(StorageBuffers buffers) {
+        if (indirectSsbo < 0) return;
+        long bytes = buffers == null ? 0 : buffers.sizeFor(indirectSsbo);
+        if (indirectOffset > bytes - 12L) {
+            throw new IllegalStateException(name + ".csh requires 12 bytes at offset " + indirectOffset
+                    + " in bufferObject." + indirectSsbo + " (allocated " + bytes + ")");
+        }
+    }
+
+    // ProgramSet orders compute companions by array index and letter suffix.
+    static int dispatchThrough(java.util.List<ComputePass> passes, int cursor, int index,
+                               net.minecraft.client.Minecraft client, PackPrograms programs,
+                               int width, int height, int sceneDepth, int opaqueDepth) {
+        while (cursor < passes.size() && passes.get(cursor).arrayIndex <= index) {
+            ComputePass pass = passes.get(cursor++);
+            long start = WorldPostProcess.isTraceEnabled() ? System.nanoTime() : 0L;
+            pass.dispatch(client, programs, width, height, sceneDepth, opaqueDepth);
+            if (WorldPostProcess.isTraceEnabled()) {
+                WorldPostProcess.recordTraceEvent(pass.phase, pass.name + ".csh", pass.name, System.nanoTime() - start);
+            }
+        }
+        return cursor;
     }
 
     void dispatch(net.minecraft.client.Minecraft client, PackPrograms programs,
                   int viewW, int viewH, int sceneDepth, int opaqueDepth) {
-        if (programs.images != null) {
-            programs.images.ensureAllocated(viewW, viewH);
-            programs.images.bindAll();
-        }
-        if (programs.ssbos != null) {
-            programs.ssbos.ensureAllocated(viewW, viewH);
-            programs.ssbos.bindAll();
-        }
         int prevProg = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         int prevActiveTex = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -146,18 +179,35 @@ final class ComputePass {
             if (camera.used && programs.camera != null) {
                 programs.camera.upload(camera);
             }
-            if (indirectSsbo >= 0 && programs.ssbos != null) {
-                int bufHandle = programs.ssbos.handleFor(indirectSsbo);
-                if (bufHandle != 0) {
-                    GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, bufHandle);
-                    GL43.glDispatchComputeIndirect(indirectOffset);
-                    GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, 0);
+            if (indirectSsbo >= 0) {
+                validateCommand(programs.ssbos);
+                // Snapshot the command on the GPU. The dispatch can also write the source SSBO.
+                int previous = GL11.glGetInteger(GL43.GL_DISPATCH_INDIRECT_BUFFER_BINDING);
+                int previousRead = GL11.glGetInteger(GL31.GL_COPY_READ_BUFFER);
+                try {
+                    if (commandBuffer == 0) {
+                        commandBuffer = GL15.glGenBuffers();
+                        GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, commandBuffer);
+                        GL15.glBufferData(GL43.GL_DISPATCH_INDIRECT_BUFFER, 12L, GL15.GL_DYNAMIC_COPY);
+                    } else {
+                        GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, commandBuffer);
+                    }
+                    GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
+                    GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, programs.ssbos.handleFor(indirectSsbo));
+                    GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL43.GL_DISPATCH_INDIRECT_BUFFER,
+                            indirectOffset, 0L, 12L);
+                    GL43.glDispatchComputeIndirect(0L);
+                } finally {
+                    GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, previousRead);
+                    GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, previous);
                 }
             } else if (hasFixedWorkGroups) {
                 GL43.glDispatchCompute(fixedX, fixedY, fixedZ);
             } else {
                 int gx = ceilDiv(Math.max(1, (int) Math.ceil(viewW * relScaleX)), localX);
                 int gy = ceilDiv(Math.max(1, (int) Math.ceil(viewH * relScaleY)), localY);
+                checkGroups(gx, maxGroupsX, "X");
+                checkGroups(gy, maxGroupsY, "Y");
                 GL43.glDispatchCompute(gx, gy, 1);
             }
             GL42.glMemoryBarrier(DEFAULT_BARRIER_BITS);
@@ -183,6 +233,10 @@ final class ComputePass {
     }
 
     void delete() {
+        if (commandBuffer != 0) {
+            GL15.glDeleteBuffers(commandBuffer);
+            commandBuffer = 0;
+        }
         if (handle != 0) {
             GL20.glDeleteProgram(handle);
         }

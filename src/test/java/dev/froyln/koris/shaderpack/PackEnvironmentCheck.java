@@ -49,13 +49,38 @@ public final class PackEnvironmentCheck {
         write(shaders, "shaders.properties", "#if MC_GL_VERSION >= 430\nbufferObject.0=1024\n#endif\n");
         FinalPack.read(root, "environment", low);
         FinalPack highSsbo = FinalPack.read(root, "environment", high);
+        java.util.Map<String, Integer> limits = new java.util.HashMap<>();
+        limits.put("imageUnits", 1);
+        limits.put("storageBindings", 2);
+        PackEnvironment limited = new PackEnvironment(430, 430, null, 0, false,
+                java.util.Collections.emptySet(), limits);
+        write(shaders, "shaders.properties", "bufferObject.2=16\n");
+        reject(root, limited, "bufferObject.2 exceeds GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS=2");
+        write(shaders, "shaders.properties", "image.first=none RGBA RGBA8 UNSIGNED_BYTE true false 1 1\n"
+                + "image.second=none RGBA RGBA8 UNSIGNED_BYTE true false 1 1\n");
+        reject(root, limited, "exceeds GL_MAX_IMAGE_UNITS=1");
         assert highSsbo.ssboSpecs.containsKey(0);
-        for (String feature : new String[] {"compute_shaders", "TESSELATION_SHADERS"}) {
+        for (String feature : new String[] {"compute_shaders", "ssbo"}) {
             write(shaders, "shaders.properties", "iris.features.required=" + feature + "\n");
             FinalPack ok = FinalPack.read(root, "environment", high);
-            String canonical = feature.equals("TESSELATION_SHADERS") ? "TESSELLATION_SHADERS" : feature.toUpperCase(java.util.Locale.ROOT);
+            String canonical = feature.toUpperCase(java.util.Locale.ROOT);
             assert ok.diagnostics.features().get("required:" + canonical).equals("usable");
-            reject(root, low, "Unsupported required shader feature: " + canonical);
+            PackDiagnostics.Rejection failure = reject(root, low, "Unsupported required shader feature: " + canonical);
+            assert failure.getMessage().contains("shaders.properties; requires OpenGL");
+            assert failure.getMessage().contains("detected GL=300, GLSL=130");
+            write(shaders, "shaders.properties", "iris.features.optional=" + feature + "\n");
+            FinalPack fallback = FinalPack.read(root, "environment", low);
+            assert fallback.diagnostics.features().get("optional:" + canonical).equals("GPU capability unavailable");
+            assert !fallback.diagnostics.enabledFeatureDefines().contains("IRIS_FEATURE_" + canonical);
+            assert FinalPack.read(root, "environment", high).diagnostics.enabledFeatureDefines()
+                    .contains("IRIS_FEATURE_" + canonical);
+        }
+        for (String spelling : new String[] {"TESSELATION_SHADERS", "TESSELLATION_SHADERS"}) {
+            write(shaders, "shaders.properties", "iris.features.required=" + spelling + "\n");
+            reject(root, high, "TESSELLATION_SHADERS (implementation unavailable");
+            write(shaders, "shaders.properties", "iris.features.optional=" + spelling + "\n");
+            FinalPack fallback = FinalPack.read(root, "environment", high);
+            assert !fallback.diagnostics.enabledFeatureDefines().contains("IRIS_FEATURE_TESSELLATION_SHADERS");
         }
         write(shaders, "shaders.properties", "iris.features.required=unknown\n");
         PackDiagnostics.Rejection unknownFailure = reject(root, high, "Unsupported required shader feature: UNKNOWN");

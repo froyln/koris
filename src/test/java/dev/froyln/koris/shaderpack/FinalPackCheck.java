@@ -60,6 +60,16 @@ public final class FinalPackCheck {
         assert !resolved.containsKey(Blocks.STONE.getDefaultState());
         assert aliases.diagnostics().stream().anyMatch(message -> message.contains("minecraft:stone"));
         try {
+            String modern = "#if MC_VERSION >= 11300\nblock.10001=water\nlayer.solid=water\n#else\n";
+            Map<String, String> defines = ShaderPreprocessor.defaultSystemDefines();
+            BlockAliases fallback = BlockAliases.fromProperties(modern + "#endif\n", defines);
+            assert !fallback.hasLayerOverrides();
+            assert fallback.resolve().get(Blocks.WATER.getDefaultState()) == 10001;
+            assert fallback.resolve().get(Blocks.FLOWING_WATER.getDefaultState()) == 10001;
+            BlockAliases legacy = BlockAliases.fromProperties(modern + "block.8=water\n#endif\n", defines);
+            assert legacy.resolve().get(Blocks.WATER.getDefaultState()) == 8;
+            assert !legacy.resolve().containsKey(Blocks.FLOWING_WATER.getDefaultState());
+            assert defines.get("MC_VERSION").equals("11202");
             BlockAliases numeric = new BlockAliases("block.71=1:1\nblock.72=minecraft:stone\nblock.73=koris:absent\n");
             Map<IBlockState, Integer> states = numeric.resolve();
             assert states.get(Blocks.STONE.getStateFromMeta(1)) == 71;

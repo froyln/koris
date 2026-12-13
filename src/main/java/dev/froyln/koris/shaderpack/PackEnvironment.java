@@ -86,17 +86,42 @@ public final class PackEnvironment {
         }
     }
 
-    public boolean hardwareSupports(String feature) {
-        switch (feature) {
-            case "COMPUTE_SHADERS": return glVersion >= 430 || extensions.contains("GL_ARB_compute_shader");
-            case "SSBO": return glVersion >= 430 || extensions.contains("GL_ARB_shader_storage_buffer_object");
-            case "CUSTOM_IMAGES": return glVersion >= 420 || extensions.contains("GL_ARB_shader_image_load_store");
-            case "PER_BUFFER_BLENDING": return glVersion >= 400 || extensions.contains("GL_ARB_draw_buffers_blend");
-            case "SEPARATE_HARDWARE_SAMPLERS": return glVersion >= 330 || extensions.contains("GL_ARB_sampler_objects");
-            case "GEOMETRY_SHADERS": return glVersion >= 320 || extensions.contains("GL_ARB_geometry_shader4");
-            case "TESSELLATION_SHADERS": return glVersion >= 400 || extensions.contains("GL_ARB_tessellation_shader");
-            default: return glVersion >= 300 && glslVersion > 0;
+    private static final class Requirement {
+        final int version;
+        final String extension;
+
+        Requirement(int version, String extension) {
+            this.version = version;
+            this.extension = extension;
         }
+    }
+
+    private static final Map<String, Requirement> REQUIREMENTS = new java.util.HashMap<>();
+    static {
+        REQUIREMENTS.put("COMPUTE_SHADERS", new Requirement(430, "GL_ARB_compute_shader"));
+        REQUIREMENTS.put("SSBO", new Requirement(430, "GL_ARB_shader_storage_buffer_object"));
+        REQUIREMENTS.put("CUSTOM_IMAGES", new Requirement(420, "GL_ARB_shader_image_load_store"));
+        REQUIREMENTS.put("PER_BUFFER_BLENDING", new Requirement(400, "GL_ARB_draw_buffers_blend"));
+        REQUIREMENTS.put("SEPARATE_HARDWARE_SAMPLERS", new Requirement(330, "GL_ARB_sampler_objects"));
+        REQUIREMENTS.put("GEOMETRY_SHADERS", new Requirement(320, "GL_ARB_geometry_shader4"));
+        REQUIREMENTS.put("TESSELLATION_SHADERS", new Requirement(400, "GL_ARB_tessellation_shader"));
+    }
+
+    public boolean hardwareSupports(String feature) {
+        Requirement requirement = REQUIREMENTS.get(feature);
+        if (requirement == null) return glVersion >= 300 && glslVersion > 0;
+        return glVersion >= requirement.version || extensions.contains(requirement.extension);
+    }
+
+    String hardwareRequirement(String feature) {
+        Requirement requirement = REQUIREMENTS.get(feature);
+        String needed = requirement == null ? "OpenGL 3.0 and GLSL"
+                : "OpenGL " + versionString(requirement.version) + " or " + requirement.extension;
+        return needed + " (detected GL=" + glVersion + ", GLSL=" + glslVersion + ")";
+    }
+
+    private static String versionString(int version) {
+        return version / 100 + "." + (version / 10 % 10);
     }
 
     @Override

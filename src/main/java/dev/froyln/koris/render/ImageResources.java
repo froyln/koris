@@ -205,6 +205,8 @@ public final class ImageResources {
         int curHeight;
         int curDepth;
         int glTarget;
+        int previousTexture, previousLevel, previousLayer, previousAccess, previousFormat;
+        boolean previousLayered;
 
         Entry(Spec spec) {
             this.spec = spec;
@@ -285,11 +287,16 @@ public final class ImageResources {
             int w = e.spec.relative ? Math.max(1, (int) Math.ceil(viewW * e.spec.relX)) : e.spec.width;
             int h = e.spec.relative ? Math.max(1, (int) Math.ceil(viewH * e.spec.relY)) : e.spec.height;
             int d = e.spec.depth;
-            totalBytes += (long) w * h * d * 16L;
-            if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
-                throw new IllegalStateException("Custom image GPU memory budget exceeded");
+            if (w > (MAX_TOTAL_IMAGE_BYTES - totalBytes) / 16L / h / d) {
+                throw new IllegalStateException("Custom image GPU memory budget exceeded for image." + e.spec.imageName);
             }
+            totalBytes += (long) w * h * d * 16L;
             if (e.handle == 0 || (e.spec.relative && resized && (w != e.curWidth || h != e.curHeight))) {
+                int limit = GL11.glGetInteger(d > 1 ? GL12.GL_MAX_3D_TEXTURE_SIZE : GL11.GL_MAX_TEXTURE_SIZE);
+                if (w > limit || h > limit || d > limit) {
+                    throw new IllegalStateException("image." + e.spec.imageName + " dimensions "
+                            + w + "x" + h + "x" + d + " exceed texture limit " + limit);
+                }
                 if (e.handle != 0) {
                     GL11.glDeleteTextures(e.handle);
                 }
@@ -318,13 +325,36 @@ public final class ImageResources {
         }
     }
 
+    private boolean bound;
+
     public void bindAll() {
+        if (bound) return;
+        for (int i = 0; i < ordered.size(); i++) {
+            Entry e = ordered.get(i);
+            e.previousTexture = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_NAME, i);
+            e.previousLevel = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_LEVEL, i);
+            e.previousLayered = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_LAYERED, i) != 0;
+            e.previousLayer = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_LAYER, i);
+            e.previousAccess = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_ACCESS, i);
+            e.previousFormat = GL30.glGetInteger(GL42.GL_IMAGE_BINDING_FORMAT, i);
+        }
+        bound = true;
         for (int i = 0; i < ordered.size(); i++) {
             Entry e = ordered.get(i);
             if (e.handle != 0) {
                 GL42.glBindImageTexture(i, e.handle, 0, e.curDepth > 1, 0, GL15.GL_READ_WRITE, e.spec.internalFormat);
             }
         }
+    }
+
+    public void restoreBindings() {
+        if (!bound) return;
+        for (int i = 0; i < ordered.size(); i++) {
+            Entry e = ordered.get(i);
+            GL42.glBindImageTexture(i, e.previousTexture, e.previousLevel, e.previousLayered,
+                    e.previousLayer, e.previousAccess, e.previousFormat);
+        }
+        bound = false;
     }
 
     public void clearFrame() {
@@ -373,6 +403,7 @@ public final class ImageResources {
     }
 
     public void delete() {
+        restoreBindings();
         for (Entry e : ordered) {
             if (e.handle != 0) {
                 GL11.glDeleteTextures(e.handle);

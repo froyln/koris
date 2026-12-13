@@ -33,6 +33,27 @@ public final class BlockAliases {
     private int nextOrder;
     private int nextLayerOrder;
 
+    static BlockAliases fromProperties(String text, Map<String, String> defines) throws IOException {
+        BlockAliases legacy = new BlockAliases(ShaderPreprocessor.preprocessProperties(text, defines));
+        if (!legacy.blocks.isEmpty() || !text.contains("MC_VERSION")) return legacy;
+
+        // Some packs leave the pre-flattening branch empty. Only import their block IDs.
+        Map<String, String> flattened = new LinkedHashMap<>(defines);
+        flattened.put("MC_VERSION", "11300");
+        BlockAliases modern = new BlockAliases(ShaderPreprocessor.preprocessProperties(text, flattened));
+        legacy.blocks.putAll(modern.blocks);
+        legacy.copyMissing("water", "flowing_water");
+        legacy.copyMissing("lava", "flowing_lava");
+        legacy.copyMissing("grass_block", "grass");
+        legacy.copyMissing("stone_bricks", "stonebrick");
+        return legacy;
+    }
+
+    private void copyMissing(String modern, String legacy) {
+        List<Alias> rules = forBlock("minecraft:" + modern);
+        if (!rules.isEmpty()) blocks.putIfAbsent("minecraft:" + legacy, rules);
+    }
+
     BlockAliases(String text) throws IOException {
         Deque<Branch> branches = new ArrayDeque<>();
         boolean active = true;

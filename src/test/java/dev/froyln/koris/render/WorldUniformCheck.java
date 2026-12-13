@@ -118,6 +118,8 @@ public final class WorldUniformCheck {
         }
         assert CameraUniforms.nextFrame(720719) == 0;
         assert CameraUniforms.wrapTime(3599.5f, 0.75f) == 0.25f;
+        assert !CameraUniforms.jumped(16, 0, 0);
+        assert CameraUniforms.jumped(-19.5, 31, 0.5);
         assert CameraUniforms.validHistoryStep(64, 0, 0, 1_000_000_000L);
         assert !CameraUniforms.validHistoryStep(64.01, 0, 0, 1);
         assert !CameraUniforms.validHistoryStep(Double.NaN, 0, 0, 1);

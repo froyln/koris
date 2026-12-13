@@ -210,7 +210,7 @@ final class PackPrograms {
         Map<String, String> cpuTypes = pack == null ? Collections.emptyMap() : pack.cpuUniformTypes;
         this.shadowCamera = new CameraUniforms.Bindings(shadow, cpuTypes);
         String finalName = this.finalPassthrough ? "final (passthrough)" : "final";
-        this.finalScreen = new ScreenPass(finalName, finalPass, "final", new int[] {0}, 1.0f, cpuTypes, stageTextures);
+        this.finalScreen = new ScreenPass(finalName, -1, finalPass, "final", new int[] {0}, 1.0f, cpuTypes, stageTextures);
         this.finalScreen.mipmapMask = pack == null ? 0 : mipmapMask(ShaderPreprocessor.preprocessGlsl(pack.fragment, pack.environment.defines));
         this.colors = colors;
         this.setup = Collections.unmodifiableList(setup);
@@ -377,7 +377,7 @@ final class PackPrograms {
                             new SourceMap.MappedSource(finalSrc.vertex, finalSrc.vertexMap), systemDefines));
             SourceMap.MappedSource finalF = ShaderPreprocessor.prepareGlsl(
                     new SourceMap.MappedSource(finalSrc.fragment, finalSrc.fragmentMap), systemDefines);
-            finalPass = ShaderProgram.link("final", finalV, finalF);
+            finalPass = ShaderProgram.link("final", finalV, prepareGeometry(finalSrc, systemDefines), null, null, finalF);
             validateUniforms(finalPass, "final", false, hasShadow, cpuTypes, stageTextures, false, false);
 
             // Compile each directly present legacy gbuffers stage once via ProgramId registry.
@@ -432,7 +432,7 @@ final class PackPrograms {
                 }
                 SourceMap.MappedSource shadowF = ShaderPreprocessor.prepareGlsl(
                         new SourceMap.MappedSource(shadowSrc.fragment, shadowSrc.fragmentMap), systemDefines);
-                shadow = ShaderProgram.link("shadow", shadowV, shadowF);
+                shadow = ShaderProgram.link("shadow", shadowV, prepareGeometry(shadowSrc, systemDefines), null, null, shadowF);
                 validateUniforms(shadow, "shadow", true, true, cpuTypes, stageTextures, true, true);
                 shadowSamplers = configureProgramSamplers(shadow, "shadow", true, stageTextures);
                 compileScreenPasses(set.array(ProgramArrayId.SHADOWCOMP), shadowComp, "shadowcomp",
@@ -457,7 +457,7 @@ final class PackPrograms {
             boolean needsNormals = shadowSamplers.needsNormals;
             boolean needsSpecular = shadowSamplers.needsSpecular;
             ScreenPass tmpFinal = new ScreenPass(pack.finalPassthrough ? "final (passthrough)" : "final",
-                    finalPass, "final", new int[] {0}, 1.0f, cpuTypes, stageTextures);
+                    -1, finalPass, "final", new int[] {0}, 1.0f, cpuTypes, stageTextures);
             needsNoise |= tmpFinal.samplers.needsNoise;
             needsNormals |= tmpFinal.samplers.needsNormals;
             needsSpecular |= tmpFinal.samplers.needsSpecular;
@@ -528,8 +528,11 @@ final class PackPrograms {
                 if (hasLayers) {
                     layerOverrides = pack.blockAliases.resolveLayers();
                 }
-                for (String diagnostic : pack.blockAliases.diagnostics()) {
-                    org.apache.logging.log4j.LogManager.getLogger("Koris").warn(diagnostic);
+                List<String> unmatched = pack.blockAliases.diagnostics();
+                if (!unmatched.isEmpty()) {
+                    org.apache.logging.log4j.Logger logger = org.apache.logging.log4j.LogManager.getLogger("Koris");
+                    logger.warn("{} unmatched block selectors. First: {}", unmatched.size(), unmatched.get(0));
+                    for (String diagnostic : unmatched) logger.debug(diagnostic);
                 }
             }
 
@@ -599,6 +602,12 @@ final class PackPrograms {
         limits.put("fragmentTextureUnits", GL11.glGetInteger(GL20.GL_MAX_TEXTURE_IMAGE_UNITS));
         limits.put("vertexTextureUnits", GL11.glGetInteger(GL20.GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS));
         limits.put("combinedTextureUnits", GL11.glGetInteger(GL20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS));
+        if (caps.OpenGL42 || caps.GL_ARB_shader_image_load_store) {
+            limits.put("imageUnits", GL11.glGetInteger(org.lwjgl.opengl.GL42.GL_MAX_IMAGE_UNITS));
+        }
+        if (caps.OpenGL43 || caps.GL_ARB_shader_storage_buffer_object) {
+            limits.put("storageBindings", GL11.glGetInteger(org.lwjgl.opengl.GL43.GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS));
+        }
         int dimId = DimensionPrograms.OVERWORLD;
         String dimName = DimensionPrograms.defaultDimensionName(dimId);
         String providerClass = "none";
@@ -759,8 +768,7 @@ final class PackPrograms {
         SourceMap.MappedSource fSrc = ShaderPreprocessor.prepareGlsl(
                 ShadowDepthPass.rewriteLegacyColor(
                         new SourceMap.MappedSource(src.fragment, src.fragmentMap)), systemDefines);
-        SourceMap.MappedSource gSrc = src.geometry == null ? null
-                : ShaderPreprocessor.prepareGlsl(new SourceMap.MappedSource(src.geometry, src.geometryMap), systemDefines);
+        SourceMap.MappedSource gSrc = prepareGeometry(src, systemDefines);
         SourceMap.MappedSource tcsSrc = src.tessControl == null ? null
                 : ShaderPreprocessor.prepareGlsl(new SourceMap.MappedSource(src.tessControl, src.tessControlMap), systemDefines);
         SourceMap.MappedSource tesSrc = src.tessEval == null ? null
@@ -799,6 +807,11 @@ final class PackPrograms {
         }
     }
 
+    private static SourceMap.MappedSource prepareGeometry(ProgramSet.ProgramSource source, Map<String, String> defines) {
+        return source.geometry == null ? null : ShaderPreprocessor.prepareGlsl(
+                new SourceMap.MappedSource(source.geometry, source.geometryMap), defines);
+    }
+
     private static void compileScreenPasses(List<ProgramSet.ProgramSource> sources, List<ScreenPass> passes,
                                             String stageGroup, boolean hasShadow, boolean shadowTargetsOnly,
                                             Map<String, String> systemDefines,
@@ -817,8 +830,13 @@ final class PackPrograms {
                             new SourceMap.MappedSource(source.vertex, source.vertexMap), systemDefines));
             SourceMap.MappedSource fSrc = ShaderPreprocessor.prepareGlsl(
                     new SourceMap.MappedSource(source.fragment, source.fragmentMap), systemDefines);
-            int handle = ShaderProgram.link(source.name, vSrc, fSrc);
-            passes.add(new ScreenPass(source.name, handle, stageGroup, targets, source.scale, cpuTypes, stageTextures));
+            int handle = ShaderProgram.link(source.name, vSrc, prepareGeometry(source, systemDefines), null, null, fSrc);
+            try {
+                passes.add(new ScreenPass(source.name, source.arrayIndex, handle, stageGroup, targets, source.scale, cpuTypes, stageTextures));
+            } catch (RuntimeException | Error failure) {
+                GL20.glDeleteProgram(handle);
+                throw failure;
+            }
             passes.get(passes.size() - 1).mipmapMask = mipmapMask(ShaderPreprocessor.preprocessGlsl(source.fragment, systemDefines));
             try {
                 validateUniforms(handle, source.name, false, hasShadow, cpuTypes, stageTextures, false, false);
@@ -839,7 +857,12 @@ final class PackPrograms {
             long[] ind = indirectDispatches.get(source.name);
             int indSsbo = ind != null ? (int) ind[0] : -1;
             long indOffset = ind != null ? ind[1] : 0L;
-            passes.add(new ComputePass(source.name, handle, cSrc.source, stageGroup, cpuTypes, stageTextures, indSsbo, indOffset));
+            try {
+                passes.add(new ComputePass(source.name, source.arrayIndex, handle, cSrc.source, stageGroup, cpuTypes, stageTextures, indSsbo, indOffset));
+            } catch (RuntimeException | Error failure) {
+                GL20.glDeleteProgram(handle);
+                throw failure;
+            }
         }
     }
 
@@ -914,6 +937,22 @@ final class PackPrograms {
             default:
                 return 0;
         }
+    }
+
+    // Shadow passes use a different viewport but share the world-sized resources.
+    void beginResources(int width, int height) {
+        if (images != null) {
+            images.ensureAllocated(width, height);
+            images.clearFrame();
+        }
+        if (ssbos != null) ssbos.ensureAllocated(width, height);
+        if (images != null) images.bindAll();
+        if (ssbos != null) ssbos.bindAll();
+    }
+
+    void endResources() {
+        if (ssbos != null) ssbos.restoreBindings();
+        if (images != null) images.restoreBindings();
     }
 
     void delete() {
@@ -1397,6 +1436,14 @@ final class PackPrograms {
     }
 
     void validateTargets(net.minecraft.client.shader.Framebuffer world) {
+        if (ssbos != null) {
+            ssbos.ensureAllocated(world.framebufferWidth, world.framebufferHeight);
+            for (List<ComputePass> group : Arrays.asList(setupCompute, beginCompute, prepareCompute,
+                    shadowCompCompute, deferredCompute, compositeCompute)) {
+                for (ComputePass pass : group) pass.validateCommand(ssbos);
+            }
+        }
+        if (images != null) images.ensureAllocated(world.framebufferWidth, world.framebufferHeight);
         if (colors == null) return;
         int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -1688,6 +1735,7 @@ final class PackPrograms {
     static final class ScreenPass {
         int mipmapMask;
         final String name;
+        final int arrayIndex;
         final int handle;
         final int[] outputs;
         final float scale;
@@ -1702,9 +1750,10 @@ final class PackPrograms {
         final int viewHeight;
         final int aspectRatio;
 
-        ScreenPass(String name, int handle, String stageGroup, int[] outputs, float scale,
+        ScreenPass(String name, int arrayIndex, int handle, String stageGroup, int[] outputs, float scale,
                    Map<String, String> cpuTypes, Map<String, TextureRef> stageTextures) {
             this.name = name;
+            this.arrayIndex = arrayIndex;
             this.handle = handle;
             this.outputs = outputs;
             this.scale = scale;

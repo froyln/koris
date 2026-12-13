@@ -50,6 +50,7 @@ final class CameraUniforms {
     private double y;
     private double z;
     private boolean captured;
+    boolean cameraCut;
 
     CameraUniforms(boolean usesEnvironment, CustomUniforms.CpuEvaluator cpuEvaluator) {
         this.cpuEvaluator = cpuEvaluator;
@@ -77,6 +78,7 @@ final class CameraUniforms {
     void capture(Minecraft client, float partialTicks, ShadowSettings shadowSettings, ItemAliases itemAliases) {
         Entity camera = client.getRenderViewEntity();
         if (camera == null || client.world == null) {
+            cameraCut = true;
             captured = false;
             return;
         }
@@ -87,7 +89,10 @@ final class CameraUniforms {
         int currentDim = client.world == null || client.world.provider == null
                 || client.world.provider.getDimensionType() == null
                 ? 0 : client.world.provider.getDimensionType().getId();
-        boolean continuous = captured && client.world == world && camera == viewEntity && currentDim == dimensionId
+        // Retained color attachments must not outlive a discontinuous viewpoint.
+        cameraCut = !captured || camera != viewEntity || client.world != world || currentDim != dimensionId
+                || jumped(nextX - x, nextY - y, nextZ - z);
+        boolean continuous = !cameraCut
                 && client.displayWidth == width && client.displayHeight == height
                 && validHistoryStep(nextX - x, nextY - y, nextZ - z, now - lastFrame)
                 && validHistoryStep(camera.posX - camera.lastTickPosX, camera.posY - camera.lastTickPosY,
@@ -145,6 +150,11 @@ final class CameraUniforms {
         if (environment != null) {
             environment.updateCenterDepth(rawDepth, frameTime, halflife);
         }
+    }
+
+    static boolean jumped(double dx, double dy, double dz) {
+        // A jump of more than one chunk between rendered frames invalidates reprojection.
+        return dx * dx + dy * dy + dz * dz > 16 * 16;
     }
 
     static boolean validHistoryStep(double dx, double dy, double dz, long nanos) {

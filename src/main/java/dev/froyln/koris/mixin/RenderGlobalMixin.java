@@ -17,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(RenderGlobal.class)
 abstract class RenderGlobalMixin {
+    @Shadow private int glSkyList;
+    @Shadow private VertexBuffer skyVBO;
     @Shadow private int starGLCallList;
     @Shadow private VertexBuffer starVBO;
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
@@ -50,6 +52,7 @@ abstract class RenderGlobalMixin {
         if (isStars ? !WorldPostProcess.showStars(client) : !WorldPostProcess.showSky(client)) {
             return;
         }
+        if (list == this.glSkyList) WorldPostProcess.drawHorizon(client);
         WorldPostProcess.drawSky(client, false, () -> GlStateManager.callList(list));
     }
 
@@ -62,6 +65,7 @@ abstract class RenderGlobalMixin {
         if (isStars ? !WorldPostProcess.showStars(client) : !WorldPostProcess.showSky(client)) {
             return;
         }
+        if (buffer == this.skyVBO) WorldPostProcess.drawHorizon(client);
         WorldPostProcess.drawSky(client, false, () -> buffer.drawArrays(mode));
     }
 

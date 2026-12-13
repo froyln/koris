@@ -13,7 +13,7 @@ public final class PackDiagnostics {
             + " PER_BUFFER_BLENDING COMPUTE_SHADERS TESSELLATION_SHADERS ENTITY_TRANSLUCENT REVERSED_CULLING"
             + " BLOCK_EMISSION_ATTRIBUTE CAN_DISABLE_WEATHER SSBO FADE_VARIABLE TEXTURE_FILTERING ";
     private static final String SOFTWARE_FEATURES = " SEPARATE_HARDWARE_SAMPLERS HIGHER_SHADOWCOLOR"
-            + " CUSTOM_IMAGES PER_BUFFER_BLENDING COMPUTE_SHADERS TESSELLATION_SHADERS"
+            + " CUSTOM_IMAGES PER_BUFFER_BLENDING COMPUTE_SHADERS"
             + " ENTITY_TRANSLUCENT CAN_DISABLE_WEATHER SSBO ";
     private final Map<String, String> properties = new LinkedHashMap<>();
     private final Map<String, String> features = new LinkedHashMap<>();
@@ -106,7 +106,8 @@ public final class PackDiagnostics {
                 }
                 features.put(kind + ":" + canonical, status);
                 if (kind.equals("required") && !usable && failure == null) {
-                    failure = "Unsupported required shader feature: " + canonical + " (" + status + ")";
+                    failure = "Unsupported required shader feature: " + canonical + " (" + status + ") in shaders.properties";
+                    if (sw && !hw) failure += "; requires " + environment.hardwareRequirement(canonical);
                 }
             }
         }

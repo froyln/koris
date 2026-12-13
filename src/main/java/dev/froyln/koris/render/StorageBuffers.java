@@ -1,8 +1,10 @@
 package dev.froyln.koris.render;
 
 import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL43;
 
 import java.io.IOException;
@@ -66,6 +68,8 @@ public final class StorageBuffers {
         final Spec spec;
         int handle;
         long allocatedBytes;
+        int previousBuffer;
+        long previousOffset, previousSize;
 
         Entry(Spec spec) {
             this.spec = spec;
@@ -107,10 +111,15 @@ public final class StorageBuffers {
         lastViewH = viewH;
         long total = 0L;
         for (Entry e : buffers.values()) {
-            long bytes = e.spec.relative
-                    ? e.spec.sizeBytes * Math.max(1L, (long) Math.ceil(viewW * e.spec.scaleX))
-                    * Math.max(1L, (long) Math.ceil(viewH * e.spec.scaleY))
-                    : e.spec.sizeBytes;
+            long bytes = e.spec.sizeBytes;
+            if (e.spec.relative) {
+                long w = Math.max(1L, (long) Math.ceil(viewW * e.spec.scaleX));
+                long h = Math.max(1L, (long) Math.ceil(viewH * e.spec.scaleY));
+                if (bytes > MAX_SSBO_BYTES / w / h) {
+                    throw new IllegalStateException("SSBO memory budget exceeded for bufferObject." + e.spec.index);
+                }
+                bytes *= w * h;
+            }
             total += bytes;
             if (bytes <= 0 || bytes > MAX_SSBO_BYTES || total > MAX_SSBO_BYTES * 2L) {
                 throw new IllegalStateException("SSBO memory budget exceeded for bufferObject." + e.spec.index);
@@ -119,16 +128,34 @@ public final class StorageBuffers {
                 if (e.handle == 0) {
                     e.handle = GL15.glGenBuffers();
                 }
-                e.allocatedBytes = bytes;
-                GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, e.handle);
-                ByteBuffer zeros = BufferUtils.createByteBuffer((int) bytes);
-                GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, zeros, GL15.GL_DYNAMIC_DRAW);
-                GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+                int previous = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
+                try {
+                    GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, e.handle);
+                    ByteBuffer zeros = BufferUtils.createByteBuffer((int) bytes);
+                    GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, zeros, GL15.GL_DYNAMIC_DRAW);
+                    e.allocatedBytes = bytes;
+                } finally {
+                    GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, previous);
+                }
             }
         }
     }
 
+    private boolean bound;
+    private int previousGeneric;
+
     public void bindAll() {
+        if (bound || buffers.isEmpty()) return;
+        previousGeneric = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
+        for (Entry e : buffers.values()) {
+            int index = e.spec.index;
+            e.previousBuffer = GL30.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING, index);
+            if (e.previousBuffer != 0) {
+                e.previousOffset = GL32.glGetInteger64(GL43.GL_SHADER_STORAGE_BUFFER_START, index);
+                e.previousSize = GL32.glGetInteger64(GL43.GL_SHADER_STORAGE_BUFFER_SIZE, index);
+            }
+        }
+        bound = true;
         for (Entry e : buffers.values()) {
             if (e.handle != 0) {
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, e.spec.index, e.handle);
@@ -136,7 +163,22 @@ public final class StorageBuffers {
         }
     }
 
+    public void restoreBindings() {
+        if (!bound) return;
+        for (Entry e : buffers.values()) {
+            if (e.previousBuffer != 0 && e.previousSize > 0) {
+                GL30.glBindBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, e.spec.index, e.previousBuffer,
+                        e.previousOffset, e.previousSize);
+            } else {
+                GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, e.spec.index, e.previousBuffer);
+            }
+        }
+        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, previousGeneric);
+        bound = false;
+    }
+
     public void delete() {
+        restoreBindings();
         for (Entry e : buffers.values()) {
             if (e.handle != 0) {
                 GL15.glDeleteBuffers(e.handle);
