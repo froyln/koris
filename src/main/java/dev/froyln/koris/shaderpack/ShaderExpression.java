@@ -1067,6 +1067,9 @@ public final class ShaderExpression {
 
         @Override
         void collectDependencies(Set<String> declaredDeps, Set<String> builtinDeps, boolean[] stateful, boolean[] cpuOnly) {
+            if (fn.equals("random") && args.isEmpty()) {
+                stateful[0] = true;
+            }
             if (cpuOnlyFn) {
                 cpuOnly[0] = true;
             }

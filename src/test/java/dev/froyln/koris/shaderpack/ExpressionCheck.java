@@ -9,6 +9,11 @@ public final class ExpressionCheck {
     }
 
     public static void run() throws Exception {
+        ShaderExpression.ResolvedGraph randomGraph = new CustomUniforms(
+                "variable.float.roll = random()\nuniform.float.doubled = roll * 2.0\nuniform.float.seeded = random(7)").expressionGraph();
+        assert randomGraph.frequencies.get("roll") == ShaderExpression.UpdateFrequency.PER_FRAME;
+        assert randomGraph.frequencies.get("doubled") == ShaderExpression.UpdateFrequency.PER_FRAME;
+        assert randomGraph.frequencies.get("seeded") == ShaderExpression.UpdateFrequency.CONST;
         checkPrecedenceNegativeModuloAndShortCircuit();
         checkForwardReferenceTopologicalSortAndCycles();
         checkUnknownSymbolsAndFunctionSignatureValidation();
