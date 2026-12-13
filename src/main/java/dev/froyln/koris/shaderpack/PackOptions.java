@@ -910,10 +910,8 @@ public final class PackOptions {
         if (bytes.length > MAX_PERSIST_BYTES) {
             throw new IOException("Koris shader options exceed size limit");
         }
-        Path parent = file.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
+        Path parent = file.toAbsolutePath().getParent();
+        Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, "koris-opt-", ".tmp");
         try {
             Files.write(temporary, bytes);

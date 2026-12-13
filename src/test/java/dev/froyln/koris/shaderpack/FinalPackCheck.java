@@ -294,6 +294,15 @@ public final class FinalPackCheck {
         assert Arrays.equals(colors.shadowColorClearColor[0], new float[] {0.5f, 0.5f, 0.5f, 0.5f});
         assert Arrays.equals(colors.shadowColorClearColor[1], new float[] {1, 1, 1, 1});
         assert Arrays.equals(colors.shadowColorClearColor[2], new float[] {0.25f, 0.5f, 0.75f, 0});
+        Path bare = Files.createTempFile(Paths.get("."), "koris-selection-", ".tmp").getFileName();
+        try {
+            PackSelection.write(bare, "color.zip");
+            assert "color.zip".equals(PackSelection.read(bare));
+            PackOptions.writeBytesAtomically(bare, new byte[] {42});
+            assert Arrays.equals(Files.readAllBytes(bare), new byte[] {42});
+        } finally {
+            Files.deleteIfExists(bare);
+        }
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"

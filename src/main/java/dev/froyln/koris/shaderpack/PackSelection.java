@@ -29,6 +29,7 @@ public final class PackSelection {
         if (value.length > MAX_BYTES) {
             throw new IOException("Koris pack selection is too large");
         }
+        file = file.toAbsolutePath();
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), "koris-", ".tmp");
         try {
