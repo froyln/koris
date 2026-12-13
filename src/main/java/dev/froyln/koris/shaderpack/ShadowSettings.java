@@ -247,7 +247,7 @@ public final class ShadowSettings {
             Matcher sccc = SHADOW_COLOR_CLEAR_COLOR.matcher(code);
             clearColors: while (sccc.find()) {
                 int idx = sccc.group(1).charAt(0) - '0';
-                String[] parts = sccc.group(2).trim().split("\\s*,\\s*");
+                String[] parts = sccc.group(2).trim().split("\\s*,\\s*", -1);
                 if (parts.length == 4 || parts.length == 1) {
                     try {
                         float[] dst = new float[4];

@@ -311,6 +311,8 @@ public final class FinalPackCheck {
         } catch (IOException expected) {
             assert expected.getCause() instanceof IllegalArgumentException;
         }
+        assert ShadowSettings.read(Arrays.asList("const vec4 shadowcolor0ClearColor = vec4(0.5,);"))
+                .shadowColorClearColor[0][0] == 1.0f;
         ShadowSettings macros = ShadowSettings.read(Arrays.asList(
                 "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
                 + "const int shadowMapResolution = SIZE;\n"
