@@ -14,6 +14,9 @@ public final class ExpressionCheck {
         assert randomGraph.frequencies.get("roll") == ShaderExpression.UpdateFrequency.PER_FRAME;
         assert randomGraph.frequencies.get("doubled") == ShaderExpression.UpdateFrequency.PER_FRAME;
         assert randomGraph.frequencies.get("seeded") == ShaderExpression.UpdateFrequency.CONST;
+        String clamp = new CustomUniforms("uniform.vec2.c = clamp(vec2(0.2, 0.3), 0.0, vec2(1.0, 1.0))")
+                .expressionGraph().ordered.get(0).ast.toGlsl(new HashMap<>());
+        assert clamp.contains(", vec2(0.0), vec2(") : clamp;
         checkPrecedenceNegativeModuloAndShortCircuit();
         checkForwardReferenceTopologicalSortAndCycles();
         checkUnknownSymbolsAndFunctionSignatureValidation();

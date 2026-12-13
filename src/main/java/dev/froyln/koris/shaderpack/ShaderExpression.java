@@ -1026,6 +1026,13 @@ public final class ShaderExpression {
 
         @Override
         public String toGlsl(Map<String, Boolean> isVariable) {
+            if (fn.equals("clamp") && type.isFloatVector() && args.get(1).type != args.get(2).type) {
+                String low = args.get(1).toGlsl(isVariable);
+                String high = args.get(2).toGlsl(isVariable);
+                if (!args.get(1).type.vector) low = type.glslName + "(" + low + ")";
+                if (!args.get(2).type.vector) high = type.glslName + "(" + high + ")";
+                return "clamp(" + args.get(0).toGlsl(isVariable) + ", " + low + ", " + high + ")";
+            }
             if (fn.equals("frac")) {
                 return "fract(" + args.get(0).toGlsl(isVariable) + ")";
             }
