@@ -286,6 +286,18 @@ public final class FinalPackCheck {
         Files.createFile(dimension.resolve("world0/gbuffers_unknown.fsh"));
         FinalPack.read(root, "dimension");
         rejects(root, "../color", "Expected a shader pack filename");
+        ShadowSettings macros = ShadowSettings.read(Arrays.asList(
+                "#define SIZE 128\n#define TIME 42.0\n#define ALIAS TIME\n"
+                + "const int shadowMapResolution = SIZE;\n"
+                + "const int noiseTextureResolution = SIZE;\nconst float wetnessHalflife = ALIAS;\n"
+                + "const float drynessHalflife = TIME;\nconst float shadowIntervalSize = TIME;\n"
+                + "const float shadowDistanceRenderMul = TIME;\nconst float centerDepthHalflife = TIME;\n"
+                + "const float eyeBrightnessHalflife = TIME;"));
+        assert macros.resolution == 128;
+        assert macros.noiseTextureResolution == 128;
+        assert macros.wetnessHalflife == 42 && macros.drynessHalflife == 42;
+        assert macros.intervalSize == 42 && macros.distanceRenderMul == 42;
+        assert macros.centerDepthHalflife == 42 && macros.eyeBrightnessHalflife == 42;
         ShadowSettings sizing = ShadowSettings.read(Arrays.asList(
                 "/* const int shadowMapResolution = 1; */ const int shadowMapResolution = 2560;",
                 "const float shadowDistance = 128.0;"));

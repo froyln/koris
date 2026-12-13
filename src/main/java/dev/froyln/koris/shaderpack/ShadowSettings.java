@@ -107,7 +107,7 @@ public final class ShadowSettings {
                 continue;
             }
             String preprocessed = ShaderPreprocessor.preprocessGlsl(source, systemDefines);
-            Map<String, String> localDefines = ShaderPreprocessor.collectDefines(preprocessed, systemDefines);
+            Map<String, String> localDefines = ShaderPreprocessor.collectDefines(source, systemDefines);
             String code = preprocessed.replaceAll("(?s)/\\*.*?\\*/|//[^\\r\\n]*", " ");
             Matcher paths = SUN_PATH.matcher(code);
             while (paths.find()) {
@@ -167,7 +167,7 @@ public final class ShadowSettings {
             Matcher wet = WETNESS_HALFLIFE.matcher(code);
             while (wet.find()) {
                 try {
-                    float val = Float.parseFloat(wet.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(wet.group(1).trim(), localDefines));
                     if (Float.isFinite(val) && val > 0) {
                         wetnessHalflife = val;
                     }
@@ -177,7 +177,7 @@ public final class ShadowSettings {
             Matcher dry = DRYNESS_HALFLIFE.matcher(code);
             while (dry.find()) {
                 try {
-                    float val = Float.parseFloat(dry.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(dry.group(1).trim(), localDefines));
                     if (Float.isFinite(val) && val > 0) {
                         drynessHalflife = val;
                     }
@@ -187,7 +187,7 @@ public final class ShadowSettings {
             Matcher interval = INTERVAL_SIZE.matcher(code);
             while (interval.find()) {
                 try {
-                    float val = Float.parseFloat(interval.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(interval.group(1).trim(), localDefines));
                     if (Float.isFinite(val) && val >= 0) {
                         intervalSize = val;
                     }
@@ -197,7 +197,7 @@ public final class ShadowSettings {
             Matcher mul = DISTANCE_RENDER_MUL.matcher(code);
             while (mul.find()) {
                 try {
-                    float val = Float.parseFloat(mul.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(mul.group(1).trim(), localDefines));
                     if (Float.isFinite(val)) {
                         distanceRenderMul = val;
                     }
@@ -207,7 +207,7 @@ public final class ShadowSettings {
             Matcher cdh = CENTER_DEPTH_HALFLIFE.matcher(code);
             while (cdh.find()) {
                 try {
-                    float val = Float.parseFloat(cdh.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(cdh.group(1).trim(), localDefines));
                     if (Float.isFinite(val) && val > 0) {
                         centerDepthHalflife = val;
                     }
@@ -217,7 +217,7 @@ public final class ShadowSettings {
             Matcher ebh = EYE_BRIGHTNESS_HALFLIFE.matcher(code);
             while (ebh.find()) {
                 try {
-                    float val = Float.parseFloat(ebh.group(1).trim());
+                    float val = Float.parseFloat(resolveNumericMacro(ebh.group(1).trim(), localDefines));
                     if (Float.isFinite(val) && val > 0) {
                         eyeBrightnessHalflife = val;
                     }
@@ -237,7 +237,7 @@ public final class ShadowSettings {
             Matcher noiseRes = NOISE_RESOLUTION.matcher(code);
             while (noiseRes.find()) {
                 try {
-                    int val = Integer.parseInt(noiseRes.group(1).trim());
+                    int val = Integer.parseInt(resolveNumericMacro(noiseRes.group(1).trim(), localDefines));
                     if (val >= 16 && val <= 2048) {
                         noiseTextureResolution = val;
                     }
